@@ -1,4 +1,4 @@
-// 로그인하고, 허락된 가족이면 화면과 자료를 받아 연다. 이 파일에는 투자 규칙이나 숫자가 없다.
+// 로그인하고, 승인된 회원이면 화면과 자료를 받아 연다. 이 파일에는 투자 규칙이나 숫자가 없다.
 (() => {
   const {url, key} = window.SITE, $ = (id) => document.getElementById(id), KEEP = 'family-session', PROOF = 'family-proof';
   const HERE = location.origin + location.pathname;
@@ -61,7 +61,7 @@
     window.claude = {use: async (n) => n === 'db' ? {collection} : {id: async () => session.id}};
     const text = Object.fromEntries(pages.map((p) => [p.name, p.text]));
     const style = document.createElement('style'); style.textContent = text['app.css']; document.head.append(style);
-    $('dash-root').innerHTML = text['page.html']; document.title = '우리 가족 투자 대시보드'; $('gate').hidden = true; $('dash-root').hidden = false;
+    $('dash-root').innerHTML = text['page.html']; document.title = '투자 대시보드'; $('gate').hidden = true; $('dash-root').hidden = false;
     for (const n of ['base.js', 'long.js', 'short.js', 'hold.js', 'rules.js', 'learn.js', 'top.js', 'door.js']) new Function(text[n])();
     $('log-out').addEventListener('click', logout);
     refresh(); let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(refresh, 120); });
@@ -71,9 +71,9 @@
     try {
       // 처음 온 계정이면 이때 승인 요청이 남는다
       const {state, email} = await call('rpc/ask_in', {method: 'POST', body: '{}'});
-      if (state === 'wait') return gate(`${email} 계정으로 승인을 요청했습니다. 관리자가 승인하면 들어올 수 있습니다.`, 'check', 'other');
+      if (state === 'wait') return gate(`${email} 계정으로 이용을 신청했습니다. 관리자가 승인하면 바로 이용할 수 있습니다.`, 'check', 'other');
       if (state === 'full') return gate('승인을 기다리는 사람이 너무 많아 요청을 남기지 못했습니다. 관리자에게 알려 주세요.', 'check', 'other');
-      if (state !== 'ok') return gate(`${email} 계정은 들어올 수 없습니다. 잘못된 것 같으면 관리자에게 알려 주세요.`, 'other');
+      if (state !== 'ok') return gate(`${email} 계정은 이용할 수 없습니다. 관리자에게 문의해 주세요.`, 'other');
       start(...await Promise.all([call('pages?select=name,text'), call('datasets?select=id,rows'), call('mine?select=kind,id,row')]));
     } catch (e) {
       if (e instanceof Out) { keep(null); return gate('로그인이 풀렸습니다. 다시 로그인해 주세요.', 'google'); }
@@ -90,6 +90,6 @@
     } else if (q.has('error')) return gate('로그인이 취소되었거나 허용되지 않았습니다.', 'google', 'other');
     else session = load();
     if (session) return enter();
-    gate('가족만 볼 수 있습니다. 처음이면 로그인한 뒤 관리자의 승인을 기다려 주세요.', 'google');
+    gate('승인된 회원만 이용할 수 있습니다. 처음이면 Google 계정으로 로그인해 이용을 신청해 주세요.', 'google');
   })();
 })();
