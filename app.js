@@ -3,7 +3,7 @@
   const {url, key} = window.SITE, $ = (id) => document.getElementById(id), KEEP = 'family-session', PROOF = 'family-proof';
   const HERE = location.origin + location.pathname;
   let session = null;
-  const gate = (say, ...show) => { $('gate').hidden = false; $('dash-root').hidden = true; $('say').textContent = say; for (const b of ['google', 'again', 'other']) $(b).hidden = !show.includes(b); };
+  const gate = (say, ...show) => { $('gate').hidden = false; $('dash-root').hidden = true; $('say').textContent = say; for (const b of ['google', 'again', 'check', 'other']) $(b).hidden = !show.includes(b); };
   const load = () => { try { return JSON.parse(localStorage.getItem(KEEP)); } catch { return null; } };
   const keep = (s) => { session = s && {access: s.access_token, refresh: s.refresh_token, until: Date.now() + s.expires_in * 1000, id: s.user.id}; if (session) localStorage.setItem(KEEP, JSON.stringify(session)); else localStorage.removeItem(KEEP); };
   class Out extends Error {}                         // 로그인이 풀림
@@ -57,26 +57,30 @@
       doc: (id) => ({set: (row) => put(kind, id, row), update: (row) => put(kind, id, {...mine.find((m) => m.kind === kind && m.id === id)?.row, ...row}),
         delete: async () => { await call(at(kind, id), {method: 'DELETE', headers: {Prefer: 'return=minimal'}}); mine = mine.filter((m) => m.kind !== kind || m.id !== id); own(); refresh(); }}),
     }; };
+    window.door = {list: () => call('rpc/door', {method: 'POST', body: '{}'}), set: (who, let_in) => call('rpc/door_set', {method: 'POST', body: JSON.stringify({who, let_in})})};
     window.claude = {use: async (n) => n === 'db' ? {collection} : {id: async () => session.id}};
     const text = Object.fromEntries(pages.map((p) => [p.name, p.text]));
     const style = document.createElement('style'); style.textContent = text['app.css']; document.head.append(style);
     $('dash-root').innerHTML = text['page.html']; document.title = '우리 가족 투자 대시보드'; $('gate').hidden = true; $('dash-root').hidden = false;
-    for (const n of ['base.js', 'long.js', 'short.js', 'hold.js', 'rules.js', 'learn.js', 'top.js']) new Function(text[n])();
+    for (const n of ['base.js', 'long.js', 'short.js', 'hold.js', 'rules.js', 'learn.js', 'top.js', 'door.js']) new Function(text[n])();
     $('log-out').addEventListener('click', logout);
     refresh(); let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(refresh, 120); });
   };
   const enter = async () => {
     gate('불러오고 있습니다.');
     try {
-      const ok = await call('rpc/is_member', {method: 'POST', body: '{}'});
-      if (ok !== true) return gate('초대되지 않은 계정입니다. 다른 Google 계정으로 로그인하거나, 가족에게 이 계정의 이메일을 등록해 달라고 하세요.', 'other');
+      // 처음 온 계정이면 이때 승인 요청이 남는다
+      const {state, email} = await call('rpc/ask_in', {method: 'POST', body: '{}'});
+      if (state === 'wait') return gate(`${email} 계정으로 승인을 요청했습니다. 관리자가 승인하면 들어올 수 있습니다.`, 'check', 'other');
+      if (state === 'full') return gate('승인을 기다리는 사람이 너무 많아 요청을 남기지 못했습니다. 관리자에게 알려 주세요.', 'check', 'other');
+      if (state !== 'ok') return gate(`${email} 계정은 들어올 수 없습니다. 잘못된 것 같으면 관리자에게 알려 주세요.`, 'other');
       start(...await Promise.all([call('pages?select=name,text'), call('datasets?select=id,rows'), call('mine?select=kind,id,row')]));
     } catch (e) {
       if (e instanceof Out) { keep(null); return gate('로그인이 풀렸습니다. 다시 로그인해 주세요.', 'google'); }
       console.error(e); gate('불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.', 'again');
     }
   };
-  $('google').onclick = () => login(false); $('other').onclick = () => { keep(null); login(true); }; $('again').onclick = () => { if (session) enter(); else location.replace(HERE); };
+  $('google').onclick = () => login(false); $('other').onclick = () => { keep(null); login(true); }; $('check').onclick = enter; $('again').onclick = () => { if (session) enter(); else location.replace(HERE); };
   (async () => {
     const q = new URLSearchParams(location.search), code = q.get('code'), proof = sessionStorage.getItem(PROOF);
     if (q.has('code') || q.has('error')) history.replaceState(null, '', location.pathname);
@@ -86,6 +90,6 @@
     } else if (q.has('error')) return gate('로그인이 취소되었거나 허용되지 않았습니다.', 'google', 'other');
     else session = load();
     if (session) return enter();
-    gate('초대받은 가족만 볼 수 있습니다.', 'google');
+    gate('가족만 볼 수 있습니다. 처음이면 로그인한 뒤 관리자의 승인을 기다려 주세요.', 'google');
   })();
 })();
