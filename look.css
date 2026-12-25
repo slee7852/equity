@@ -1,0 +1,12 @@
+:root{--color-bg:#eef2f3;--color-panel:#fff;--color-fg:#17212b;--color-fg-muted:#586570;--color-border-line:#d5dde0;--color-ok:#c22a3a;--color-warn:#8a5a00;--color-bad:#1d4e9e;--c1:#008f79;--c2:#8557c2;--c3:#bd7710;--font-anthropic-sans:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;--font-anthropic-serif:Bahnschrift,'DIN Alternate','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;--cds-font-size-caption:13px;--cds-font-size-body:15px;--cds-font-size-heading:20px;--cds-font-size-title:34px;--cds-radius:3px;--cds-font-weight-medium:550;--cds-shadow-popover:0 4px 14px #0003;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--color-bg:#11171c;--color-panel:#1a2228;--color-fg:#e8eef0;--color-fg-muted:#9babb3;--color-border-line:#2d3840;--color-ok:#ff8790;--color-warn:#e2ad4a;--color-bad:#86b0f5;--c1:#2aa394;--c2:#a07fdc;--c3:#c78a2f;color-scheme:dark}}
+:root{--cds-chart-grid:color-mix(in oklab,var(--color-fg) 11%,var(--color-panel));--cds-chart-axis:color-mix(in oklab,var(--color-fg) 38%,var(--color-panel));--cds-chart-reference:var(--color-fg-muted);--cds-chart-muted:color-mix(in oklab,var(--color-fg) 45%,var(--color-panel));--cds-chart-status-critical:#d03b3b;--cds-text-secondary:var(--color-fg-muted);--cds-surface-popover:var(--color-panel);--cds-border:var(--color-border-line)}
+body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(--font-anthropic-sans)}
+[hidden]{display:none!important}
+.dash-select{appearance:none;min-height:42px;padding:0 28px 0 10px;border:1px solid var(--color-fg-muted);border-radius:var(--cds-radius);background-color:var(--color-panel);color:var(--color-fg);font:15px var(--font-anthropic-sans)}
+.gate{max-width:22rem;margin:0 auto;padding:22vh 24px 0;line-height:1.65;word-break:keep-all}
+.gate h1{margin:0 0 8px;font-size:26px;letter-spacing:-.02em}
+.gate p{margin:0 0 22px;color:var(--color-fg-muted)}
+.gate button{display:block;box-sizing:border-box;width:100%;min-height:48px;margin-top:10px;border:1px solid var(--color-fg);border-radius:3px;background:var(--color-fg);color:var(--color-panel);font:600 15px var(--font-anthropic-sans);cursor:pointer}
+.gate button.plain{background:none;color:var(--color-fg)}
+.gate button:focus-visible{outline:2px solid var(--color-bad);outline-offset:3px}
