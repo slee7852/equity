@@ -97,7 +97,7 @@
       <dl class="sheet-facts" id="sheet-facts"></dl><p class="cap" id="sheet-else"></p>
       <div class="sheet-bar"><div class="sheet-spans" id="sheet-spans" role="group" aria-label="기간"><button type="button" class="my-btn" data-span="q">분기</button><button type="button" class="my-btn" data-span="y">연간</button></div><p class="cap" id="sheet-unit"></p></div>
       <div class="sheet-scroll" tabindex="0" role="region" aria-label="재무표"><table class="sheet-table" id="sheet-table"></table></div><div class="sheet-notes" id="sheet-notes"></div></section>`;
-    document.getElementById('tab-long').after(button); document.getElementById('long').after(panel);
+    document.getElementById('tab-long').before(button); document.getElementById('long').after(panel);
     const $ = (id) => document.getElementById('sheet-' + id), say = (s) => { $('say').textContent = s; };
     let now = null, span = 'q', turn = 0;
 
