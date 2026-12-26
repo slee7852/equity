@@ -1,6 +1,7 @@
 // 종목 하나의 재무 자료: 야후 파이낸스의 분기, 연간, 최근 1년 숫자와 지금 주가
 import {ask, days, get, json, read} from '../yahoo.js';
 import {older} from '../older.js';
+import {report, trades} from '../insider.js';
 
 const HOST = 'https://query1.finance.yahoo.com/';
 // 시가총액과 PER은 야후가 준 쿠키와 짧은 표(crumb)가 있어야 받는다. 서버가 살아 있는 동안 다시 쓴다
@@ -22,12 +23,12 @@ const quote = async (symbol, again = true) => {
     return {name: m.longName ?? m.shortName, price: m.regularMarketPrice, unit: m.currency};
   }
 };
-// 기관투자자가 가진 비율과 곳 수, 애널리스트 평균 목표주가. 지금 값만 있고 지난 분기 값은 야후에 없다
+// 기관투자자가 가진 비율과 곳 수, 애널리스트 평균 목표주가, 다음 실적 발표일, 내부자 매매. 지금 값만 있고 지난 분기 값은 야후에 없다
 const owners = async (symbol, again = true) => {
   try {
     const {Cookie, crumb} = pass ??= await enter();
-    const x = (await json(HOST + `v10/finance/quoteSummary/${symbol}?` + new URLSearchParams({modules: 'majorHoldersBreakdown,financialData', crumb}), {Cookie})).quoteSummary.result[0], h = x.majorHoldersBreakdown;
-    return {inst: h?.institutionsPercentHeld?.raw ?? null, insts: h?.institutionsCount?.raw ?? null, target: x.financialData?.targetMeanPrice?.raw ?? null};
+    const x = (await json(HOST + `v10/finance/quoteSummary/${symbol}?` + new URLSearchParams({modules: 'majorHoldersBreakdown,financialData,calendarEvents,insiderTransactions', crumb}), {Cookie})).quoteSummary.result[0], h = x.majorHoldersBreakdown;
+    return {inst: h?.institutionsPercentHeld?.raw ?? null, insts: h?.institutionsCount?.raw ?? null, target: x.financialData?.targetMeanPrice?.raw ?? null, report: report(x.calendarEvents?.earnings), insider: trades(x.insiderTransactions?.transactions)};
   } catch (e) { if (!again || e.status !== 401) throw e; pass = null; return owners(symbol, false); }
 };
 // 다섯 해 종가와 액면분할. 기간 말 시가총액을 셈하고 옛 주식 수를 고치는 데 쓴다

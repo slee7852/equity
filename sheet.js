@@ -95,6 +95,7 @@
       <p class="sheet-say" id="sheet-say" role="status"></p><div class="sheet-list" id="sheet-list"></div></section>
       <section class="my-band" id="sheet-out" hidden><div class="sheet-top"><div><h2 id="sheet-name"></h2><p class="cap" id="sheet-kind"></p></div><button type="button" class="my-btn" id="sheet-keep"></button></div>
       <dl class="sheet-facts" id="sheet-facts"></dl><p class="cap" id="sheet-else"></p>
+      <details class="sheet-in" id="sheet-in"></details>
       <div class="sheet-bar"><div class="sheet-spans" id="sheet-spans" role="group" aria-label="기간"><button type="button" class="my-btn" data-span="q">분기</button><button type="button" class="my-btn" data-span="y">연간</button></div><p class="cap" id="sheet-unit"></p></div>
       <div class="sheet-scroll" tabindex="0" role="region" aria-label="재무표"><table class="sheet-table" id="sheet-table"></table></div><div class="sheet-notes" id="sheet-notes"></div></section>`;
     document.getElementById('tab-long').before(button); document.getElementById('long').after(panel);
@@ -147,6 +148,21 @@
     $('spans').onclick = (e) => { const s = e.target.closest('[data-span]')?.dataset.span; if (s && s !== span) { span = s; paint(); } };
     const fact = (k, v, unit) => make('div', {}, make('dt', {textContent: k}), make('dd', {}, v, ...(unit ? [' ', make('small', {textContent: unit})] : [])));
 
+    const left = (date) => { const t = new Date(), n = Math.round((Date.parse(date) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5); return n > 0 ? n + '일 뒤' : n === 0 ? '오늘' : '지남'; };
+    /* 내부자 매매: 한 줄 요약을 누르면 목록이 열린다 */
+    const ROLE = [[/chief executive|\bceo\b/i, 'CEO'], [/chief financial|\bcfo\b/i, 'CFO'], [/chief operating/i, 'COO'], [/more than 10%|beneficial owner/i, '10% 넘는 대주주'], [/director/i, '이사'], [/president/i, '사장급']], role = (s) => ROLE.find(([r]) => r.test(s))?.[1] ?? '임원';
+    const million = (v) => v >= 1e8 ? '$' + (v / 1e8).toLocaleString('en-US', {maximumFractionDigits: 1}) + '억' : v >= 1e4 ? '$' + Math.round(v / 1e4).toLocaleString('en-US') + '만' : '$' + Math.round(v).toLocaleString('en-US');
+    const insider = (d, symbol) => {
+      const box = $('in'), many = (n, v) => n ? `${n}건${v ? ' ' + million(v) : ''}` : '없음'; box.open = false; box.hidden = false;
+      const td = (s, c) => make('td', {textContent: s, className: c ?? ''}), title = (s) => make('summary', {}, make('b', {textContent: '내부자 매매'}), ' ', make('span', {textContent: s}));
+      if (!d) return box.replaceChildren(title('자료 없음'), make('p', {className: 'cap', textContent: /\./.test(symbol) ? '내부자 매매 신고는 미국에 상장한 종목만 나옵니다.' : '야후에 이 회사 임원과 대주주의 거래 신고가 없습니다.'}));
+      const note = '임원, 이사, 지분 10% 넘는 대주주가 시장에서 직접 사고판 기록입니다. 회사가 준 주식, 증여, 스톡옵션 행사는 뺐습니다. 자기 돈으로 사는 매수는 드물어서 눈여겨볼 만합니다. 매도는 세금이나 생활비 때문일 때도 많아 그것만으로 나쁜 신호는 아닙니다.';
+      box.replaceChildren(title(`최근 1년 매수 ${many(d.buys, d.bought)}, 매도 ${many(d.sells, d.sold)}`), make('p', {className: 'cap', textContent: note}),
+        ...(d.list.length ? [make('div', {className: 'sheet-inbox'}, make('table', {}, make('thead', {}, make('tr', {}, ...['날짜', '누가', '거래', '주식 수', '금액'].map((s, i) => make('th', {scope: 'col', textContent: s, className: i > 2 ? 'n' : ''})))),
+          make('tbody', {}, ...d.list.map((r) => make('tr', {}, td(day(r.date)), make('td', {}, make('b', {textContent: role(r.role)}), ' ', make('small', {textContent: r.who.toLowerCase().replace(/(^|[\s.'-])[a-z]/g, (c) => c.toUpperCase())})), make('td', {}, make('span', {className: r.buy ? 'ok' : 'bad', textContent: r.buy ? '매수' : '매도'}), ...(r.option ? [' ', make('small', {textContent: '옵션 행사 후'})] : [])), td(has(r.shares) ? r.shares.toLocaleString('en-US') : '–', 'n'), td(r.value ? million(r.value) : '–', 'n'))))))] : []),
+        ...(d.buys + d.sells > d.list.length ? [make('p', {className: 'cap', textContent: `전체 ${d.buys + d.sells}건 가운데 ${d.list.length}건입니다. 매수를 먼저 넣고 나머지는 최근 매도입니다.`})] : []));
+    };
+
     /* 찾기: 이름으로 찾아 첫 종목을 바로 열고, 나머지는 후보로 보여 준다. 늦게 온 앞 답은 버린다 */
     const go = async (work) => {
       const my = ++turn; $('go').disabled = true; say('야후 파이낸스에서 불러오고 있습니다.');
@@ -162,7 +178,9 @@
       const big = (v) => v.toLocaleString('en-US', v < 1e10 ? {minimumFractionDigits: 2, maximumFractionDigits: 2} : {maximumFractionDigits: 0}), price = coin(now.unit), cap = has(now.cap) ? now.cap / 1e8 : null;
       $('facts').replaceChildren(fact('시가총액', cap === null ? '–' : cap.toLocaleString('en-US', {maximumFractionDigits: cap < 100 ? 2 : 0}) + '억', coin(now.unit?.toUpperCase())), fact('주가', has(now.price) ? big(now.price) : '–', price), fact('PER', show(now.per, '2')),
         fact('기관투자자 지분', has(now.inst) ? (now.inst * 100).toFixed(1) + '%' : '–', has(now.insts) ? now.insts.toLocaleString('en-US') + '곳' : ''),
-        fact('1년 목표주가', has(now.target) ? big(now.target) : '–', has(now.target) && has(now.price) ? `애널리스트 평균, 지금보다 ${now.target >= now.price ? '+' : '-'}${Math.abs((now.target / now.price - 1) * 100).toFixed(0)}%` : ''));
+        fact('1년 목표주가', has(now.target) ? big(now.target) : '–', has(now.target) && has(now.price) ? `애널리스트 평균, 지금보다 ${now.target >= now.price ? '+' : '-'}${Math.abs((now.target / now.price - 1) * 100).toFixed(0)}%` : ''),
+        fact('다음 실적 발표', now.report ? day(now.report.date) : '–', now.report ? `${left(now.report.date)}, ${now.report.guess ? '예상 날짜' : '확정'}` : ''));
+      insider(now.insider, symbol);
       $('else').replaceChildren(...(others.length ? ['다른 종목을 찾으셨나요? ', ...others.slice(0, 5).map((x) => { const b = make('button', {type: 'button', className: 'sheet-other', textContent: `${x.name} ${x.symbol}`}); b.onclick = () => go((f) => open(x, others.filter((y) => y !== x), f)); return b; })] : []));
       $('out').hidden = false; paint(); paintList();
       const top = $('out').getBoundingClientRect().top; if (top < 0 || top > innerHeight / 2) $('out').scrollIntoView();
