@@ -72,6 +72,8 @@
       ['ocf', 'OPERATING CASH FLOW', '영업현금흐름', 'k'], ['ocf_ps', '-PER SHARE', '주당 영업현금', '2'], ['ocf_ps_g', '-GROWTH', '주당 증가율, %', '2', 'red'], ['ocf_ni', '-OCF / NET INCOME', '영업현금 ÷ 순이익, 배', '2', 'blue'],
       ['bb', 'REPURCHASE OF CAPITAL STOCK', '자사주 매입', 'k'], ['capex', 'CAPITAL EXPENDITURE', '자본적지출', 'k'], ['icf', 'INVESTING CASH FLOW', '투자현금흐름', 'k'], ['qd', '-Q/D', '자본적지출 ÷ 감가상각비, %', '2', 'red']]],
   ];
+  // 풀이가 줄을 넘길 때 기호와 단위가 뒷말, 앞말과 떨어지지 않게 묶는다
+  const glue = (s) => s.replace(/([÷×+−]) /g, '$1\u00a0').replace(/, (%|배)$/, ',\u00a0$1');
   // 엑셀 서식 그대로: 마이너스는 ▲, 돈은 천 단위
   const show = (v, how) => {
     if (!has(v)) return '–';
@@ -131,7 +133,7 @@
       // 2023년 분기는 2024년의 증가율을 내는 데만 쓰고 보여 주지 않는다
       const quarter = span === 'q', cols = quarter ? calc(now.q, true).filter((c, i) => i < 5 || c.date >= '2024-02-15') : calc([now.ttm, ...now.y].filter(Boolean)), dates = () => cols.map((c) => { const th = make('th', {scope: 'col'}); th.append(...(c === cols[0] && span === 'y' && now.ttm ? ['TTM', make('small', {textContent: day(c.date) + '까지'})] : [day(c.date)])); return th; });
       $('table').replaceChildren(...PARTS.map(([title, rows]) => make('tbody', {}, make('tr', {className: 'sheet-head'}, make('th', {scope: 'rowgroup', textContent: title}), ...dates()), ...rows.filter(([k]) => quarter || k !== 'sh_q').map(([key, name, what, how, tone]) => {
-        const sub = name[0] === '-', about = !quarter && key === 'sh_g' ? '늘거나 준 비율, %' : what, tr = make('tr', {className: [sub && 'sheet-sub', tone && 'sheet-' + tone].filter(Boolean).join(' ')}, make('th', {scope: 'row'}, make('b', {textContent: sub ? name.slice(1) : name}), ' ', make('small', {textContent: about})), ...cols.map((c) => make('td', {className: has(c[key]) ? '' : 'none', textContent: show(c[key], how)})));
+        const sub = name[0] === '-', about = !quarter && key === 'sh_g' ? '늘거나 준 비율, %' : what, tr = make('tr', {className: [sub && 'sheet-sub', tone && 'sheet-' + tone].filter(Boolean).join(' ')}, make('th', {scope: 'row'}, make('b', {textContent: sub ? name.slice(1) : name}), ' ', make('small', {textContent: glue(about)})), ...cols.map((c) => make('td', {className: has(c[key]) ? '' : 'none', textContent: show(c[key], how)})));
         tr.dataset.row = key; return tr;
       }))));
       for (const b of $('spans').children) b.setAttribute('aria-pressed', String(b.dataset.span === span));

@@ -45,9 +45,9 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(-
 #dash-root .sheet-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
 #dash-root .sheet-table th,#dash-root .sheet-table td{padding:6px 0 6px 22px;border:0;border-bottom:1px solid var(--color-border-line);color:var(--color-fg);font-size:14px;line-height:1.4;vertical-align:baseline;text-align:right;white-space:nowrap}
 #dash-root .sheet-table td{font-family:var(--font-anthropic-serif);font-variant-numeric:tabular-nums}
-#dash-root .sheet-table th:first-child{position:sticky;left:0;z-index:1;width:100%;padding-left:0;background:var(--color-panel);font-weight:400;text-align:left;white-space:normal}
+#dash-root .sheet-table th:first-child{position:sticky;left:0;z-index:1;width:100%;min-width:14.5rem;padding-left:0;background:var(--color-panel);font-weight:400;text-align:left;white-space:normal}
 #dash-root .sheet-table b{font-weight:500}
-#dash-root .sheet-table small{display:inline;margin-left:6px;font-size:13px;color:var(--color-fg-muted);white-space:normal}
+#dash-root .sheet-table small{display:block;margin:0;font-size:13px;color:var(--color-fg-muted);white-space:normal;word-break:keep-all;text-wrap:balance}
 #dash-root .sheet-sub th:first-child{padding-left:18px}
 #dash-root .sheet-head th{padding-top:26px;border-bottom:2px solid var(--color-fg);color:var(--color-fg-muted);font-family:var(--font-anthropic-serif);font-weight:500;vertical-align:bottom}
 #dash-root .sheet-table tbody:first-child .sheet-head th{padding-top:6px}
@@ -67,7 +67,7 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(-
 #dash-root .sheet-facts{gap:8px 26px}
 #dash-root .sheet-table th,#dash-root .sheet-table td{padding-left:14px;font-size:13px}
 #dash-root .sheet-table th:first-child{width:auto;min-width:7.7rem;max-width:7.7rem;padding-right:4px;overflow-wrap:anywhere;box-shadow:1px 0 0 var(--color-border-line)}
-#dash-root .sheet-table small{display:block;margin:0;font-size:12px}
+#dash-root .sheet-table small{font-size:12px}
 #dash-root .sheet-sub th:first-child{padding-left:10px}
 }
 
