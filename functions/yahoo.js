@@ -8,9 +8,11 @@ const ITEMS = {
   fcf: ['FreeCashFlow', ['EQ9RO', '-EQUZ0']], bb: ['RepurchaseOfCapitalStock', ['EQB2X']], capex: ['CapitalExpenditure', ['-EQUZ0']], icf: ['InvestingCashFlow', ['EQ1HW']],
   eq: ['CommonStockEquity', ['EQTCA', '-EQ5U6']], wc: ['WorkingCapital', ['EQZSD']], ic: ['InvestedCapital', ['EQTCA', '-EQ5U6', 'EQRIO', '-EQWRT', '-EQJFL']],
   re: ['RetainedEarnings', ['EQ20R']], sh: [['EQIZJ'], 'OrdinarySharesNumber'], tsy: ['TreasurySharesNumber', ['EQYA3']], pref: ['PreferredSharesNumber', ['EQYZ2']],
+  opinc: ['OperatingIncome', ['EQIEA']], ocf: ['OperatingCashFlow', ['EQ9RO']], int: ['InterestExpense', ['-EQC28']], tax: ['TaxProvision', ['-EQYDI']], rate: ['TaxRateForCalcs', ['EQBM5']],
+  tc: ['TotalCapitalization', ['EQTCA', 'EQW4W']], cash: ['CashCashEquivalentsAndShortTermInvestments', ['EQCAM'], 'CashAndCashEquivalents', ['EQWXW']],
 };
 const BANK = 'InterestIncomeAfterProvisionForLoanLoss';
-const HELD = ['eq', 'wc', 'ic', 're', 'sh', 'tsy', 'pref'];             // 재무상태: 그날의 잔액
+const HELD = ['eq', 'wc', 'ic', 're', 'sh', 'tsy', 'pref', 'tc', 'cash'];             // 재무상태: 그날의 잔액
 const SPANS = {q: ['quarterly', '_3M'], y: ['annual', '_12M'], t: ['trailing', '_TTM']};
 const bare = (c) => c.replace('-', '');
 const typesOf = ([old, now], keys) => keys.flatMap((k) => ITEMS[k].flatMap((n) => typeof n === 'string' ? old + n : n.map((c) => bare(c) + now)));
@@ -24,8 +26,8 @@ export const ask = (symbol, host = 'query1') => {
   return `https://${host}.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}?` + new URLSearchParams({symbol, type: [...types].join(','), period1: '493590046', period2: Math.floor(Date.now() / 1000)});
 };
 
-const days = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
-const close = (a, b) => Math.abs(a - b) <= Math.max(1000, Math.abs(a) * 0.005);
+export const days = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+export const close = (a, b) => Math.abs(a - b) <= Math.max(Math.abs(a) < 1 ? 0.005 : 1000, Math.abs(a) * 0.005);
 
 export const read = (json) => {
   const raw = {}; let currency = null;

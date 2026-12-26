@@ -8,51 +8,69 @@
   const add = (a, ...rest) => has(a) ? rest.reduce((s, v) => s + (has(v) ? v : 0), a) : null;
   // 한 해(분기) 사이에 늘어난 금액. 은행처럼 두 해 모두 없는 항목은 0으로 본다
   const rise = (a, b) => has(a) && has(b) ? a - b : a == null && b == null ? 0 : null;
-  const GROW = ['rev', 'gp', 'pre', 'ni', 'ni_ps', 'csi', 'eq', 'ic', 're'];
-  const calc = (cols) => {
+  const GROW = ['rev', 'gp', 'pre', 'ni', 'ni_ps', 'csi', 'eq', 'ic', 're', 'rev_ps', 'opinc_ps', 'pre_ps', 'csi_ps', 'book_ps', 'eq_ps', 'cash_ps', 're_ps', 'sroe', 'fcf_ps', 'fcff_ps', 'ocf_ps', 'sh'];
+  const PER = ['rev', 'opinc', 'pre', 'ni', 're', 'csi', 'eq', 'cash', 'fcf', 'fcff', 'ocf'];                     // 주당 값을 내는 항목
+  const apart = (a, b) => (Date.parse(a.date) - Date.parse(b.date)) / 864e5;
+  // yearly: 분기 표에서 증가율을 1년 전 같은 분기와 견준다. 아니면 바로 앞 열과 견준다
+  const calc = (cols, yearly = false) => {
     const out = cols.map((c) => ({...c}));
     for (const c of out) {
       c.gp_m = div(c.gp, c.rev, 100); c.opex_p = div(c.opex, c.rev, 100); c.rd_p = div(c.rd, c.rev, 100); c.ni_m = div(c.ni, c.rev, 100); c.dep_p = div(c.dep, c.rev, 100);
       c.csi = add(c.ni, c.nii);
-      c.pre_ps = div(c.pre, c.sh); c.ni_ps = div(c.ni, c.sh); c.re_ps = div(c.re, c.sh); c.csi_ps = div(c.csi, c.sh);
+      // 기업 전체의 잉여현금: 영업현금흐름에 세금을 뺀 이자비용을 되돌려 더하고 자본적지출을 뺀다
+      c.fcff = has(c.ocf) && has(c.capex) ? c.ocf + c.capex + (has(c.int) ? c.int * (1 - (has(c.rate) ? c.rate : 0.21)) : 0) : null;
+      for (const k of PER) c[k + '_ps'] = div(c[k], c.sh);
+      c.psr = div(c.cap, c.rev); c.opinc_m = div(c.opinc, c.rev, 100); c.pre_m = div(c.pre, c.rev, 100);
+      c.rotc = div(c.ni, c.tc, 100); c.roic = div(c.ni, c.ic, 100); c.fcf_ni = div(c.fcf, c.ni); c.ocf_ni = div(c.ocf, c.ni);
       c.ca = div(c.ni, c.eq, 100);
       c.qd = has(c.capex) ? div(-c.capex, c.dep, 100) : null;
     }
     // 장부가치: 가장 오래된 열은 보통주 자본에서 출발하고, 그 뒤로는 앞 열의 클린 서플러스 이익을 쌓는다
+    // 분기 표는 2023년 말부터 쌓는다. 오래된 분기의 이익이 비어 있으면 그 뒤에서 새로 출발한다
+    let from = out.length - 1;
+    if (yearly) { const gap = out.findIndex((c, i) => i > 0 && !has(c.csi)), start = out.findLastIndex((c, i) => (gap < 0 || i < gap) && has(c.eq) && c.date >= '2023-12-15'); if (start >= 0) from = start; }
     for (let i = out.length - 1; i >= 0; i--) {
       const c = out[i], p = out[i + 1];
-      c.book = p ? (has(p.book) && has(p.csi) ? p.book + p.csi : null) : c.eq ?? null;
-      c.sroe = div(c.csi, c.book, 100);
+      c.book = i > from ? null : i < from ? (has(p.book) && has(p.csi) ? p.book + p.csi : null) : c.eq ?? null;
+      c.sroe = div(c.csi, c.book, 100); c.book_ps = div(c.book, c.sh);
       if (!p) continue;
-      for (const k of GROW) c[k + '_g'] = grow(c[k], p[k]);
+      c.sh_q = yearly && apart(c, p) > 110 ? null : grow(c.sh, p.sh);
       const ic = has(c.ic) && has(p.ic) ? c.ic - p.ic : null, wc = rise(c.wc, p.wc);
       c.inc_per = div(c.csi, ic);
       c.owner = ic === null || wc === null || !has(c.csi) ? null : add(c.csi, c.dep) - (wc + ic);
     }
+    out.forEach((c, i) => { const p = yearly ? out.find((x) => Math.abs(apart(c, x) - 365) <= 25) : out[i + 1]; if (p) for (const k of GROW) c[k + '_g'] = grow(c[k], p[k]); });
     return out;
   };
 
   /* 줄: 항목, 엑셀의 이름(‘-’로 시작하면 바로 위 줄에 딸린 줄), 풀이, 자리(k 천 단위, n 주식 수, 2 소수 둘째 자리), 엑셀에서 강조한 색 */
   const PARTS = [
+    ['시가총액', [['cap', 'MARKET CAP', '시가총액. 지난 기간은 기간 말 주가 × 주식 수', 'k'], ['psr', '-PSR', '시가총액 ÷ 그 기간 매출, 배', '2', 'blue']]],
     ['손익', [
-      ['rev', 'REVENUE', '매출', 'k'], ['rev_g', '-GROWTH', '증가율, %', '2', 'blue'],
-      ['gp', 'GROSS PROFIT', '매출총이익', 'k', 'bold'], ['gp_g', '-GROWTH', '증가율, %', '2'], ['gp_m', '-MARKUP', '매출총이익률, %', '2', 'blue'],
-      ['opex', 'OPERATING EXPENSE', '영업비용', 'k'], ['rd', '-R&D', '연구개발비', 'k'], ['opex_p', '-OPERATING EXPENSE(%)', '영업비용 ÷ 매출', '2', 'red'], ['rd_p', '-R&D(%)', '연구개발비 ÷ 매출', '2', 'red'],
-      ['pre', 'PRETAX INCOME', '세전이익', 'k'], ['pre_g', '-GROWTH', '증가율, %', '2'], ['pre_ps', '-PER SHARE', '주당 세전이익', '2', 'blue'],
-      ['ni', 'NET INCOME COMMON STOCKHOLDERS(C)', '보통주 순이익', 'k'], ['ni_m', '-MARKUP', '순이익률, %', '2', 'blue'], ['ni_g', '-GROWTH', '증가율, %', '2', 'bold'],
-      ['ni_ps', 'NET INCOME COMMON STOCKHOLDERS PER SHARE', '주당 순이익', '2', 'blue'], ['ni_ps_g', '-GROWTH', '증가율, %', '2', 'red']]],
+      ['rev', 'REVENUE', '매출', 'k'], ['rev_g', '-GROWTH', '증가율, %', '2', 'red'], ['rev_ps', '-PER SHARE', '주당 매출', '2'], ['rev_ps_g', '-GROWTH', '주당 매출 증가율, %', '2', 'red'],
+      ['gp', 'GROSS PROFIT', '매출총이익', 'k', 'bold'], ['gp_g', '-GROWTH', '증가율, %', '2', 'red'], ['gp_m', '-MARKUP', '매출총이익률, %', '2', 'blue'],
+      ['opinc', 'OPERATING INCOME', '영업이익', 'k'], ['opinc_ps_g', '-GROWTH', '주당 영업이익 증가율, %', '2', 'red'], ['opinc_m', '-MARKUP', '영업이익률, %', '2', 'blue'], ['opinc_ps', '-PER SHARE', '주당 영업이익', '2'],
+      ['opex', 'OPERATING EXPENSE', '영업비용', 'k'], ['rd', '-R&D', '연구개발비', 'k'], ['opex_p', '-OPERATING EXPENSE(%)', '영업비용 ÷ 매출, %', '2'], ['rd_p', '-R&D(%)', '연구개발비 ÷ 매출, %', '2', 'red'],
+      ['pre', 'PRETAX INCOME', '세전이익', 'k'], ['pre_ps_g', '-GROWTH', '주당 세전이익 증가율, %', '2', 'red'], ['pre_m', '-MARKUP', '세전이익률, %', '2', 'blue'], ['pre_ps', '-PER SHARE', '주당 세전이익', '2'],
+      ['ni', 'NET INCOME COMMON STOCKHOLDERS(C)', '보통주 순이익', 'k'], ['ni_m', '-MARKUP', '순이익률, %', '2', 'blue'], ['ni_ps', '-PER SHARE', '주당 순이익', '2'], ['ni_ps_g', '-GROWTH', '주당 순이익 증가율, %', '2', 'red']]],
     ['클린 서플러스', [
       ['nii', 'NET INTEREST INCOME', '순이자수익', 'k'], ['dep', 'Depreciation(D)', '감가상각비', 'k'], ['dep_p', '-상각율', '감가상각비 ÷ 매출, %', '2'],
-      ['csi', 'CLEAN SURPLUS INCOME(E)', '순이익 + 순이자수익', 'k', 'bold'], ['csi_g', '-GROWTH', '증가율, %', '2', 'red'], ['book', '장부가치', '직전 기간의 장부가치 + 직전 기간의 E', 'k']]],
+      ['csi', 'CLEAN SURPLUS INCOME(E)', '순이익 + 순이자수익', 'k', 'bold'], ['csi_ps', '-PER SHARE', '주당 클린 서플러스 이익', '2', 'blue'], ['csi_ps_g', '-GROWTH', '주당 증가율, %', '2', 'red'],
+      ['book', '장부가치', '직전 기간의 장부가치 + 직전 기간의 E', 'k'], ['book_ps', '-BV PER SHARE', '주당 장부가치', '2'], ['book_ps_g', '-GROWTH', '주당 증가율, %', '2', 'red'],
+      ['sroe', 'SURPLUS ROE', 'E ÷ 장부가치, %', '2', 'blue'], ['sroe_g', '-GROWTH', '증가율, %', '2', 'red'], ['owner', '주주이익', 'E + D − 운전자본과 투하자본 증가액', 'k']]],
     ['자본', [
-      ['eq', 'COMMON STOCK EQUITY(A)', '보통주 자본', 'k'], ['eq_g', '-GROWTH', '증가율, %', '2', 'red'], ['ca', '-C/A(자본효율)', '순이익 ÷ 보통주 자본, %', '2', 'blue'],
-      ['wc', 'WORKING CAPITAL(B)', '운전자본', 'k'], ['ic', 'INVESTED CAPITAL', '투하자본', 'k'], ['ic_g', '-GROWTH', '증가율, %', '2'], ['inc_per', '-INCOME PER PRETAX INCOME', 'E ÷ 투하자본 증가액', '2'],
-      ['re', 'RETAINED EARNINGS(F)', '이익잉여금', 'k'], ['re_g', '-GROWTH', '증가율, %', '2', 'blue'], ['re_ps', '-PER SHARE', '주당 이익잉여금', '2', 'bold'],
-      ['sh', 'NO OF STOCKS', '발행주식 수', 'n'], ['tsy', '-Treasury Shares Number', '자사주 수', 'n', 'blue'], ['pref', '-Preferred Shares Number', '우선주 수', 'n']]],
-    ['주주이익', [
-      ['csi_ps', 'SURPLUS INCOME PER SHARE', '주당 클린 서플러스 이익', '2', 'blue'], ['owner', '주주이익', 'E + D − 운전자본과 투하자본 증가액', 'k'], ['sroe', 'SURPLUS ROE', 'E ÷ 장부가치, %', '2', 'red']]],
+      ['eq', 'COMMON STOCK EQUITY(A)', '보통주 자본', 'k'], ['eq_ps', '-PER SHARE', '주당 자본', '2'], ['eq_ps_g', '-GROWTH', '주당 증가율, %', '2', 'red'], ['ca', '-C/A(자본효율)', '순이익 ÷ 보통주 자본, %', '2', 'blue'],
+      ['tc', 'TOTAL CAPITALIZATION', '자본 + 장기 빚', 'k'], ['rotc', '-ROTC', '순이익 ÷ 자본과 장기 빚, %', '2', 'blue'], ['wc', 'WORKING CAPITAL(B)', '운전자본', 'k'],
+      ['ic', 'INVESTED CAPITAL', '투하자본', 'k'], ['roic', '-ROIC', '순이익 ÷ 투하자본, %', '2', 'red'], ['ic_g', '-GROWTH', '증가율, %', '2'], ['inc_per', '-INCOME PER PRETAX INCOME', 'E ÷ 투하자본 증가액', '2'],
+      ['cash', 'CASH, CASH EQUIVALENTS', '현금과 단기투자', 'k'], ['cash_ps', '-PER SHARE', '주당 현금', '2'], ['cash_ps_g', '-GROWTH', '주당 증가율, %', '2', 'red'],
+      ['re', 'RETAINED EARNINGS(F)', '이익잉여금', 'k'], ['re_ps_g', '-GROWTH', '주당 증가율, %', '2', 'red'], ['re_ps', '-PER SHARE', '주당 이익잉여금', '2', 'bold']]],
+    ['주식 수', [
+      ['sh', 'NO OF STOCKS', '발행주식 수', 'n'], ['sh_q', '-직전 분기 대비', '늘거나 준 비율, %', '2', 'blue'], ['sh_g', '-1년 전 대비', '늘거나 준 비율, %', '2', 'red'], ['tsy', '-Treasury Shares Number', '자사주 수', 'n'], ['pref', '-Preferred Shares Number', '우선주 수', 'n']]],
     ['현금흐름', [
-      ['fcf', 'FREE CASH FLOW', '잉여현금흐름', 'k', 'bold'], ['bb', 'REPURCHASE OF CAPITAL STOCK', '자사주 매입', 'k', 'blue'], ['capex', 'CAPITAL EXPENDITURE', '자본적지출', 'k'], ['icf', 'INVESTING CASH FLOW', '투자현금흐름', 'k'], ['qd', '-Q/D', '자본적지출 ÷ 감가상각비, %', '2', 'red']]],
+      ['fcf', 'FREE CASH FLOW', '잉여현금흐름', 'k', 'bold'], ['fcf_ps', '-PER SHARE', '주당 잉여현금', '2'], ['fcf_ps_g', '-GROWTH', '주당 증가율, %', '2', 'red'], ['fcf_ni', '-FCF / NET INCOME', '잉여현금 ÷ 순이익, 배', '2'],
+      ['fcff', 'FREE CASH FLOW TO FIRM', '영업현금 + 세후 이자비용 − 자본적지출', 'k'], ['fcff_ps', '-PER SHARE', '주당 값', '2'], ['fcff_ps_g', '-GROWTH', '주당 증가율, %', '2', 'red'],
+      ['ocf', 'OPERATING CASH FLOW', '영업현금흐름', 'k'], ['ocf_ps', '-PER SHARE', '주당 영업현금', '2'], ['ocf_ps_g', '-GROWTH', '주당 증가율, %', '2', 'red'], ['ocf_ni', '-OCF / NET INCOME', '영업현금 ÷ 순이익, 배', '2', 'blue'],
+      ['bb', 'REPURCHASE OF CAPITAL STOCK', '자사주 매입', 'k'], ['capex', 'CAPITAL EXPENDITURE', '자본적지출', 'k'], ['icf', 'INVESTING CASH FLOW', '투자현금흐름', 'k'], ['qd', '-Q/D', '자본적지출 ÷ 감가상각비, %', '2', 'red']]],
   ];
   // 엑셀 서식 그대로: 마이너스는 ▲, 돈은 천 단위
   const show = (v, how) => {
@@ -109,9 +127,10 @@
 
     /* 그리기 */
     const paint = () => {
-      const cols = calc(span === 'q' ? now.q : [now.ttm, ...now.y].filter(Boolean)), dates = () => cols.map((c) => { const th = make('th', {scope: 'col'}); th.append(...(c === cols[0] && span === 'y' && now.ttm ? ['TTM', make('small', {textContent: day(c.date) + '까지'})] : [day(c.date)])); return th; });
-      $('table').replaceChildren(...PARTS.map(([title, rows]) => make('tbody', {}, make('tr', {className: 'sheet-head'}, make('th', {scope: 'rowgroup', textContent: title}), ...dates()), ...rows.map(([key, name, what, how, tone]) => {
-        const sub = name[0] === '-', tr = make('tr', {className: [sub && 'sheet-sub', tone && 'sheet-' + tone].filter(Boolean).join(' ')}, make('th', {scope: 'row'}, make('b', {textContent: sub ? name.slice(1) : name}), ' ', make('small', {textContent: what})), ...cols.map((c) => make('td', {className: has(c[key]) ? '' : 'none', textContent: show(c[key], how)})));
+      // 2023년 분기는 2024년의 증가율을 내는 데만 쓰고 보여 주지 않는다
+      const quarter = span === 'q', cols = quarter ? calc(now.q, true).filter((c, i) => i < 5 || c.date >= '2024-02-15') : calc([now.ttm, ...now.y].filter(Boolean)), dates = () => cols.map((c) => { const th = make('th', {scope: 'col'}); th.append(...(c === cols[0] && span === 'y' && now.ttm ? ['TTM', make('small', {textContent: day(c.date) + '까지'})] : [day(c.date)])); return th; });
+      $('table').replaceChildren(...PARTS.map(([title, rows]) => make('tbody', {}, make('tr', {className: 'sheet-head'}, make('th', {scope: 'rowgroup', textContent: title}), ...dates()), ...rows.filter(([k]) => quarter || k !== 'sh_q').map(([key, name, what, how, tone]) => {
+        const sub = name[0] === '-', about = !quarter && key === 'sh_g' ? '늘거나 준 비율, %' : what, tr = make('tr', {className: [sub && 'sheet-sub', tone && 'sheet-' + tone].filter(Boolean).join(' ')}, make('th', {scope: 'row'}, make('b', {textContent: sub ? name.slice(1) : name}), ' ', make('small', {textContent: about})), ...cols.map((c) => make('td', {className: has(c[key]) ? '' : 'none', textContent: show(c[key], how)})));
         tr.dataset.row = key; return tr;
       }))));
       for (const b of $('spans').children) b.setAttribute('aria-pressed', String(b.dataset.span === span));
@@ -121,7 +140,8 @@
       if (cols.some((c) => c.eq < 0)) notes.push('보통주 자본이 마이너스인 기간이 있습니다. 이런 기간의 C/A(자본효율)는 뜻이 없으니 보지 마세요. 자사주를 많이 사들인 회사에서 흔합니다.');
       if (!now.quarters) notes.push('분기 손익을 발표하지 않는 회사라 연간 숫자를 먼저 보여 줍니다.');
       if (now.unit && now.unit !== now.currency) notes.push(`주가는 ${price}, 재무제표는 ${money} 기준입니다.`);
-      notes.push(span === 'q' ? '분기 숫자는 석 달치입니다. 증가율은 오른쪽 칸과 견준 값입니다.' : (now.ttm ? 'TTM은 최근 네 분기를 더한 값입니다. ' : '') + '증가율은 오른쪽 칸과 견준 값입니다.', '장부가치는 가장 오래된 열의 보통주 자본에서 시작하고 배당과 자사주 매입을 빼지 않습니다. 그래서 실제 자본보다 클 수 있습니다. 야후에 없는 숫자는 –로 둡니다.');
+      notes.push(span === 'q' ? '분기 숫자는 석 달치입니다. 증가율은 1년 전 같은 분기와 견준 값입니다. C/A, ROTC, ROIC, PSR도 석 달치 이익과 매출로 계산하므로, 연간 값과 비교할 때는 연간 표를 보세요.' : (now.ttm ? 'TTM은 최근 네 분기를 더한 값입니다. ' : '') + '증가율은 오른쪽 칸과 견준 값입니다.', '장부가치는 가장 오래된 열의 보통주 자본에서 시작하고 배당과 자사주 매입을 빼지 않습니다. 그래서 실제 자본보다 클 수 있습니다. 야후에 없는 숫자는 –로 둡니다.');
+      if (quarter) notes.push(cols.length > 5 ? '야후는 최근 다섯 분기만 줍니다. 그 앞은 미국 증권거래위원회(SEC) 공시로 채웠고, 야후와 뜻이 같다고 확인된 항목만 넣어 빈칸이 있을 수 있습니다.' : '이 회사는 미국 증권거래위원회(SEC)에 분기 재무제표를 내지 않거나 자료가 없어, 야후가 주는 최근 분기만 보여 줍니다.');
       $('notes').replaceChildren(...notes.map((s) => make('p', {className: 'cap', textContent: s})));
     };
     $('spans').onclick = (e) => { const s = e.target.closest('[data-span]')?.dataset.span; if (s && s !== span) { span = s; paint(); } };
@@ -140,7 +160,9 @@
       now = {...d, name: /[가-힣]/.test(name ?? '') ? name : d.name, quarters: d.q.some((c) => has(c.ni))}; span = now.quarters ? span : 'y';
       $('name').replaceChildren(now.name + ' ', make('span', {className: 'tk', textContent: now.symbol})); $('kind').textContent = now.sector ? sector(now.sector) : '';
       const big = (v) => v.toLocaleString('en-US', v < 1e10 ? {minimumFractionDigits: 2, maximumFractionDigits: 2} : {maximumFractionDigits: 0}), price = coin(now.unit), cap = has(now.cap) ? now.cap / 1e8 : null;
-      $('facts').replaceChildren(fact('시가총액', cap === null ? '–' : cap.toLocaleString('en-US', {maximumFractionDigits: cap < 100 ? 2 : 0}) + '억', coin(now.unit?.toUpperCase())), fact('주가', has(now.price) ? big(now.price) : '–', price), fact('PER', show(now.per, '2')));
+      $('facts').replaceChildren(fact('시가총액', cap === null ? '–' : cap.toLocaleString('en-US', {maximumFractionDigits: cap < 100 ? 2 : 0}) + '억', coin(now.unit?.toUpperCase())), fact('주가', has(now.price) ? big(now.price) : '–', price), fact('PER', show(now.per, '2')),
+        fact('기관투자자 지분', has(now.inst) ? (now.inst * 100).toFixed(1) + '%' : '–', has(now.insts) ? now.insts.toLocaleString('en-US') + '곳' : ''),
+        fact('1년 목표주가', has(now.target) ? big(now.target) : '–', has(now.target) && has(now.price) ? `애널리스트 평균, 지금보다 ${now.target >= now.price ? '+' : '-'}${Math.abs((now.target / now.price - 1) * 100).toFixed(0)}%` : ''));
       $('else').replaceChildren(...(others.length ? ['다른 종목을 찾으셨나요? ', ...others.slice(0, 5).map((x) => { const b = make('button', {type: 'button', className: 'sheet-other', textContent: `${x.name} ${x.symbol}`}); b.onclick = () => go((f) => open(x, others.filter((y) => y !== x), f)); return b; })] : []));
       $('out').hidden = false; paint(); paintList();
       const top = $('out').getBoundingClientRect().top; if (top < 0 || top > innerHeight / 2) $('out').scrollIntoView();
