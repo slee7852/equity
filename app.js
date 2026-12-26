@@ -65,7 +65,7 @@
     const style = document.createElement('style'); style.textContent = text['app.css']; document.head.append(style);
     $('dash-root').innerHTML = text['page.html']; document.title = '투자 대시보드'; $('gate').hidden = true; $('dash-root').hidden = false;
     try { window.sheet.tab({ask: call, saved: () => of('sheet'), put: (id, row) => put('sheet', id, row), cut: (id) => cut('sheet', id)}); } catch (x) { console.error('sheet', x); }
-    for (const n of ['base.js', 'long.js', 'short.js', 'hold.js', 'rules.js', 'learn.js', 'top.js', 'door.js']) new Function(text[n])();
+    for (const n of ['base.js', 'long.js', 'short.js', 'hold.js', 'rules.js', 'learn.js', 'top.js', 'world.js', 'door.js']) new Function(text[n])();
     $('log-out').addEventListener('click', logout);
     refresh(); let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(refresh, 120); });
   };
