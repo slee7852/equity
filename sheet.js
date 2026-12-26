@@ -1,0 +1,158 @@
+// 재무표 탭: 종목을 찾으면 야후 파이낸스의 숫자를 엑셀 양식과 같은 줄, 같은 식으로 보여 준다
+(() => {
+  /* 계산: 열은 최신이 앞이다. 빈 값(null)으로 나누거나 비교하는 칸은 비워 둔다 */
+  const has = (v) => typeof v === 'number' && Number.isFinite(v);
+  const div = (a, b, times = 1) => has(a) && has(b) && b !== 0 ? a / b * times : null;
+  // 증가율: 앞 값이 음수면 부호를 뒤집어 나눈다. 적자가 줄면 플러스로 나온다
+  const grow = (a, b) => has(a) && has(b) && b !== 0 ? (a - b) / Math.abs(b) * 100 : null;
+  const add = (a, ...rest) => has(a) ? rest.reduce((s, v) => s + (has(v) ? v : 0), a) : null;
+  // 한 해(분기) 사이에 늘어난 금액. 은행처럼 두 해 모두 없는 항목은 0으로 본다
+  const rise = (a, b) => has(a) && has(b) ? a - b : a == null && b == null ? 0 : null;
+  const GROW = ['rev', 'gp', 'pre', 'ni', 'ni_ps', 'csi', 'eq', 'ic', 're'];
+  const calc = (cols) => {
+    const out = cols.map((c) => ({...c}));
+    for (const c of out) {
+      c.gp_m = div(c.gp, c.rev, 100); c.opex_p = div(c.opex, c.rev, 100); c.rd_p = div(c.rd, c.rev, 100); c.ni_m = div(c.ni, c.rev, 100); c.dep_p = div(c.dep, c.rev, 100);
+      c.csi = add(c.ni, c.nii);
+      c.pre_ps = div(c.pre, c.sh); c.ni_ps = div(c.ni, c.sh); c.re_ps = div(c.re, c.sh); c.csi_ps = div(c.csi, c.sh);
+      c.ca = div(c.ni, c.eq, 100);
+      c.qd = has(c.capex) ? div(-c.capex, c.dep, 100) : null;
+    }
+    // 장부가치: 가장 오래된 열은 보통주 자본에서 출발하고, 그 뒤로는 앞 열의 클린 서플러스 이익을 쌓는다
+    for (let i = out.length - 1; i >= 0; i--) {
+      const c = out[i], p = out[i + 1];
+      c.book = p ? (has(p.book) && has(p.csi) ? p.book + p.csi : null) : c.eq ?? null;
+      c.sroe = div(c.csi, c.book, 100);
+      if (!p) continue;
+      for (const k of GROW) c[k + '_g'] = grow(c[k], p[k]);
+      const ic = has(c.ic) && has(p.ic) ? c.ic - p.ic : null, wc = rise(c.wc, p.wc);
+      c.inc_per = div(c.csi, ic);
+      c.owner = ic === null || wc === null || !has(c.csi) ? null : add(c.csi, c.dep) - (wc + ic);
+    }
+    return out;
+  };
+
+  /* 줄: 항목, 엑셀의 이름(‘-’로 시작하면 바로 위 줄에 딸린 줄), 풀이, 자리(k 천 단위, n 주식 수, 2 소수 둘째 자리), 엑셀에서 강조한 색 */
+  const PARTS = [
+    ['손익', [
+      ['rev', 'REVENUE', '매출', 'k'], ['rev_g', '-GROWTH', '증가율, %', '2', 'blue'],
+      ['gp', 'GROSS PROFIT', '매출총이익', 'k', 'bold'], ['gp_g', '-GROWTH', '증가율, %', '2'], ['gp_m', '-MARKUP', '매출총이익률, %', '2', 'blue'],
+      ['opex', 'OPERATING EXPENSE', '영업비용', 'k'], ['rd', '-R&D', '연구개발비', 'k'], ['opex_p', '-OPERATING EXPENSE(%)', '영업비용 ÷ 매출', '2', 'red'], ['rd_p', '-R&D(%)', '연구개발비 ÷ 매출', '2', 'red'],
+      ['pre', 'PRETAX INCOME', '세전이익', 'k'], ['pre_g', '-GROWTH', '증가율, %', '2'], ['pre_ps', '-PER SHARE', '주당 세전이익', '2', 'blue'],
+      ['ni', 'NET INCOME COMMON STOCKHOLDERS(C)', '보통주 순이익', 'k'], ['ni_m', '-MARKUP', '순이익률, %', '2', 'blue'], ['ni_g', '-GROWTH', '증가율, %', '2', 'bold'],
+      ['ni_ps', 'NET INCOME COMMON STOCKHOLDERS PER SHARE', '주당 순이익', '2', 'blue'], ['ni_ps_g', '-GROWTH', '증가율, %', '2', 'red']]],
+    ['클린 서플러스', [
+      ['nii', 'NET INTEREST INCOME', '순이자수익', 'k'], ['dep', 'Depreciation(D)', '감가상각비', 'k'], ['dep_p', '-상각율', '감가상각비 ÷ 매출, %', '2'],
+      ['csi', 'CLEAN SURPLUS INCOME(E)', '순이익 + 순이자수익', 'k', 'bold'], ['csi_g', '-GROWTH', '증가율, %', '2', 'red'], ['book', '장부가치', '직전 기간의 장부가치 + 직전 기간의 E', 'k']]],
+    ['자본', [
+      ['eq', 'COMMON STOCK EQUITY(A)', '보통주 자본', 'k'], ['eq_g', '-GROWTH', '증가율, %', '2', 'red'], ['ca', '-C/A(자본효율)', '순이익 ÷ 보통주 자본, %', '2', 'blue'],
+      ['wc', 'WORKING CAPITAL(B)', '운전자본', 'k'], ['ic', 'INVESTED CAPITAL', '투하자본', 'k'], ['ic_g', '-GROWTH', '증가율, %', '2'], ['inc_per', '-INCOME PER PRETAX INCOME', 'E ÷ 투하자본 증가액', '2'],
+      ['re', 'RETAINED EARNINGS(F)', '이익잉여금', 'k'], ['re_g', '-GROWTH', '증가율, %', '2', 'blue'], ['re_ps', '-PER SHARE', '주당 이익잉여금', '2', 'bold'],
+      ['sh', 'NO OF STOCKS', '발행주식 수', 'n'], ['tsy', '-Treasury Shares Number', '자사주 수', 'n', 'blue'], ['pref', '-Preferred Shares Number', '우선주 수', 'n']]],
+    ['주주이익', [
+      ['csi_ps', 'SURPLUS INCOME PER SHARE', '주당 클린 서플러스 이익', '2', 'blue'], ['owner', '주주이익', 'E + D − 운전자본과 투하자본 증가액', 'k'], ['sroe', 'SURPLUS ROE', 'E ÷ 장부가치, %', '2', 'red']]],
+    ['현금흐름', [
+      ['fcf', 'FREE CASH FLOW', '잉여현금흐름', 'k', 'bold'], ['bb', 'REPURCHASE OF CAPITAL STOCK', '자사주 매입', 'k', 'blue'], ['capex', 'CAPITAL EXPENDITURE', '자본적지출', 'k'], ['icf', 'INVESTING CASH FLOW', '투자현금흐름', 'k'], ['qd', '-Q/D', '자본적지출 ÷ 감가상각비, %', '2', 'red']]],
+  ];
+  // 엑셀 서식 그대로: 마이너스는 ▲, 돈은 천 단위
+  const show = (v, how) => {
+    if (!has(v)) return '–';
+    const d = how === '2' ? 2 : 0, s = Math.abs(how === 'k' ? v / 1000 : v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+    return (v < 0 && /[1-9]/.test(s) ? '▲' : '') + s;
+  };
+  const day = (s) => s.split('-').map(Number).join('.');
+  const coin = (c) => { try { return c === c.toUpperCase() ? new Intl.DisplayNames('ko', {type: 'currency'}).of(c) : c; } catch { return c ?? ''; } };
+  const SECTOR = {Technology: '기술', 'Financial Services': '금융', Healthcare: '헬스케어', 'Consumer Cyclical': '경기소비재', 'Consumer Defensive': '필수소비재', Industrials: '산업재', Energy: '에너지', 'Basic Materials': '소재', 'Communication Services': '통신과 미디어', Utilities: '유틸리티', 'Real Estate': '부동산'};
+  const sector = (s) => SECTOR[s] ?? s ?? '기타';
+  const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+  /* 탭: 사이트가 화면을 만든 바로 뒤, 탭 단추에 기능을 붙이기 전에 끼워 넣는다 */
+  const tab = ({ask, saved, put, cut}) => {
+    const button = make('button', {type: 'button', className: 'my-tab', id: 'tab-sheet', role: 'tab', tabIndex: -1}, make('b', {textContent: '재무'}), make('span', {textContent: '종목 찾기'}));
+    button.setAttribute('aria-controls', 'sheet'); button.setAttribute('aria-selected', 'false');
+    const panel = make('section', {className: 'my-panel', id: 'sheet', role: 'tabpanel', hidden: true}); panel.setAttribute('aria-labelledby', 'tab-sheet');
+    panel.innerHTML = `<section class="my-band"><h2>종목별 재무표</h2>
+      <p>회사 이름이나 티커를 입력하면 야후 파이낸스의 숫자를 엑셀 양식으로 보여 줍니다. 애플, coca cola, 8001.T처럼 한글, 영어, 티커 모두 됩니다.</p>
+      <form class="sheet-find" id="sheet-find"><input class="my-in" id="sheet-q" aria-label="회사 이름이나 티커" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="60" required><button class="my-btn pri" id="sheet-go">재무표 보기</button></form>
+      <p class="sheet-say" id="sheet-say" role="status"></p><div class="sheet-list" id="sheet-list"></div></section>
+      <section class="my-band" id="sheet-out" hidden><div class="sheet-top"><div><h2 id="sheet-name"></h2><p class="cap" id="sheet-kind"></p></div><button type="button" class="my-btn" id="sheet-keep"></button></div>
+      <dl class="sheet-facts" id="sheet-facts"></dl><p class="cap" id="sheet-else"></p>
+      <div class="sheet-bar"><div class="sheet-spans" id="sheet-spans" role="group" aria-label="기간"><button type="button" class="my-btn" data-span="q">분기</button><button type="button" class="my-btn" data-span="y">연간</button></div><p class="cap" id="sheet-unit"></p></div>
+      <div class="sheet-scroll" tabindex="0" role="region" aria-label="재무표"><table class="sheet-table" id="sheet-table"></table></div><div class="sheet-notes" id="sheet-notes"></div></section>`;
+    document.getElementById('tab-long').after(button); document.getElementById('long').after(panel);
+    const $ = (id) => document.getElementById('sheet-' + id), say = (s) => { $('say').textContent = s; };
+    let now = null, span = 'q', turn = 0;
+
+    /* 저장한 종목: 계정에 저장하고, 서버가 받지 않으면 이 기기에 남긴다 */
+    const LOCAL = 'sheet-list', local = () => { try { return JSON.parse(localStorage.getItem(LOCAL)) ?? []; } catch { return []; } }, keepLocal = (a) => localStorage.setItem(LOCAL, JSON.stringify(a));
+    const list = () => { const a = saved(); return [...a, ...local().filter((x) => !a.some((y) => y.id === x.id))]; };
+    // 단추에는 한글 이름이 있으면 그 이름, 없으면 티커를 쓴다. 숫자로 된 티커(일본, 한국)는 회사 이름을 쓴다
+    const chip = (symbol, name) => { const b = make('button', {type: 'button', className: 'sheet-chip', textContent: name && (/[가-힣]/.test(name) || /^\d/.test(symbol)) ? name : symbol, title: name ? `${name} (${symbol})` : symbol}); b.setAttribute('aria-pressed', String(now?.symbol === symbol)); b.onclick = () => go(() => open({symbol, name})); return b; };
+    // 화면 크기만 바뀌어도 불리므로, 달라진 것이 없으면 단추를 새로 만들지 않는다
+    let drawn = '';
+    const paintList = () => {
+      const g = window.dash.data('positions'), held = g.status === 'ok' ? [...new Set(g.data.map((p) => p.ticker))] : [], kept = list(), sign = JSON.stringify([held, kept, now?.symbol]);
+      if (sign === drawn) return; drawn = sign;
+      const by = new Map(); for (const x of kept) by.set(sector(x.sector), [...(by.get(sector(x.sector)) ?? []), x]);
+      const groups = [['보유', held.map((t) => chip(t))], ...[...by].sort(([a], [b]) => a.localeCompare(b, 'ko')).map(([k, v]) => [k, v.sort((a, b) => a.id.localeCompare(b.id)).map((x) => chip(x.id, x.name))])];
+      $('list').replaceChildren(...groups.filter(([, c]) => c.length).map(([k, c]) => make('div', {}, make('h3', {textContent: k}), make('div', {}, ...c))));
+      if (now) $('keep').textContent = kept.some((x) => x.id === now.symbol) ? '목록에서 빼기' : '목록에 저장';
+    };
+    $('keep').onclick = async () => {
+      const {symbol: id, name, sector: kind} = now, row = {name, sector: kind}; $('keep').disabled = true; say('');
+      try {
+        if (list().some((x) => x.id === id)) { if (saved().some((x) => x.id === id)) await cut(id); keepLocal(local().filter((x) => x.id !== id)); }
+        else await put(id, row).catch((e) => { console.warn(e); keepLocal([...local(), {id, ...row}]); say('목록을 계정에 저장하지 못해 이 기기에만 저장했습니다.'); });
+      } catch (e) { console.error(e); say('목록에서 빼지 못했습니다. 잠시 뒤 다시 시도해 주세요.'); }
+      $('keep').disabled = false; paintList();
+    };
+
+    /* 그리기 */
+    const paint = () => {
+      const cols = calc(span === 'q' ? now.q : [now.ttm, ...now.y].filter(Boolean)), dates = () => cols.map((c) => { const th = make('th', {scope: 'col'}); th.append(...(c === cols[0] && span === 'y' && now.ttm ? ['TTM', make('small', {textContent: day(c.date) + '까지'})] : [day(c.date)])); return th; });
+      $('table').replaceChildren(...PARTS.map(([title, rows]) => make('tbody', {}, make('tr', {className: 'sheet-head'}, make('th', {scope: 'rowgroup', textContent: title}), ...dates()), ...rows.map(([key, name, what, how, tone]) => {
+        const sub = name[0] === '-', tr = make('tr', {className: [sub && 'sheet-sub', tone && 'sheet-' + tone].filter(Boolean).join(' ')}, make('th', {scope: 'row'}, make('b', {textContent: sub ? name.slice(1) : name}), ' ', make('small', {textContent: what})), ...cols.map((c) => make('td', {className: has(c[key]) ? '' : 'none', textContent: show(c[key], how)})));
+        tr.dataset.row = key; return tr;
+      }))));
+      for (const b of $('spans').children) b.setAttribute('aria-pressed', String(b.dataset.span === span));
+      const money = coin(now.currency), price = coin(now.unit), notes = [];
+      $('unit').textContent = `${money} 기준. 금액은 천 단위이고 주당 값은 그대로입니다. ▲는 마이너스입니다.`;
+      if (now.bank) notes.push('은행은 매출의 대부분이 이자입니다. 이 식은 순이익에 이자수익을 한 번 더 더하므로 CLEAN SURPLUS INCOME과 SURPLUS ROE가 실제보다 훨씬 크게 나옵니다. 은행은 C/A(자본효율)로 보세요.');
+      if (cols.some((c) => c.eq < 0)) notes.push('보통주 자본이 마이너스인 기간이 있습니다. 이런 기간의 C/A(자본효율)는 뜻이 없으니 보지 마세요. 자사주를 많이 사들인 회사에서 흔합니다.');
+      if (!now.quarters) notes.push('분기 손익을 발표하지 않는 회사라 연간 숫자를 먼저 보여 줍니다.');
+      if (now.unit && now.unit !== now.currency) notes.push(`주가는 ${price}, 재무제표는 ${money} 기준입니다.`);
+      notes.push(span === 'q' ? '분기 숫자는 석 달치입니다. 증가율은 오른쪽 칸과 견준 값입니다.' : (now.ttm ? 'TTM은 최근 네 분기를 더한 값입니다. ' : '') + '증가율은 오른쪽 칸과 견준 값입니다.', '장부가치는 가장 오래된 열의 보통주 자본에서 시작하고 배당과 자사주 매입을 빼지 않습니다. 그래서 실제 자본보다 클 수 있습니다. 야후에 없는 숫자는 –로 둡니다.');
+      $('notes').replaceChildren(...notes.map((s) => make('p', {className: 'cap', textContent: s})));
+    };
+    $('spans').onclick = (e) => { const s = e.target.closest('[data-span]')?.dataset.span; if (s && s !== span) { span = s; paint(); } };
+    const fact = (k, v, unit) => make('div', {}, make('dt', {textContent: k}), make('dd', {}, v, ...(unit ? [' ', make('small', {textContent: unit})] : [])));
+
+    /* 찾기: 이름으로 찾아 첫 종목을 바로 열고, 나머지는 후보로 보여 준다. 늦게 온 앞 답은 버린다 */
+    const go = async (work) => {
+      const my = ++turn; $('go').disabled = true; say('야후 파이낸스에서 불러오고 있습니다.');
+      let text = ''; try { text = await work(() => my === turn) ?? ''; } catch (e) { console.warn(e); text = '야후 파이낸스에서 자료를 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.'; }
+      if (my === turn) { $('go').disabled = false; say(text); }
+    };
+    const open = async ({symbol, name}, others = [], fresh = () => true) => {
+      const d = await ask('/api/sheet?symbol=' + encodeURIComponent(symbol)).catch((e) => { if (e.status === 404) return null; throw e; });
+      if (!fresh()) return;
+      if (!d) return `${name ?? symbol}(${symbol})은 야후 파이낸스에 재무제표가 없는 종목입니다. ETF나 우선주인지 확인해 보세요.`;
+      now = {...d, name: /[가-힣]/.test(name ?? '') ? name : d.name, quarters: d.q.some((c) => has(c.ni))}; span = now.quarters ? span : 'y';
+      $('name').replaceChildren(now.name + ' ', make('span', {className: 'tk', textContent: now.symbol})); $('kind').textContent = now.sector ? sector(now.sector) : '';
+      const big = (v) => v.toLocaleString('en-US', v < 1e10 ? {minimumFractionDigits: 2, maximumFractionDigits: 2} : {maximumFractionDigits: 0}), price = coin(now.unit), cap = has(now.cap) ? now.cap / 1e8 : null;
+      $('facts').replaceChildren(fact('시가총액', cap === null ? '–' : cap.toLocaleString('en-US', {maximumFractionDigits: cap < 100 ? 2 : 0}) + '억', coin(now.unit?.toUpperCase())), fact('주가', has(now.price) ? big(now.price) : '–', price), fact('PER', show(now.per, '2')));
+      $('else').replaceChildren(...(others.length ? ['다른 종목을 찾으셨나요? ', ...others.slice(0, 5).map((x) => { const b = make('button', {type: 'button', className: 'sheet-other', textContent: `${x.name} ${x.symbol}`}); b.onclick = () => go((f) => open(x, others.filter((y) => y !== x), f)); return b; })] : []));
+      $('out').hidden = false; paint(); paintList();
+      const top = $('out').getBoundingClientRect().top; if (top < 0 || top > innerHeight / 2) $('out').scrollIntoView();
+    };
+    $('find').onsubmit = (e) => { e.preventDefault(); const q = $('q').value.trim(); if (!q) return;
+      // 휴대폰은 결과를 가리는 키보드를 닫고, 컴퓨터는 다음 티커를 바로 칠 수 있게 글자를 골라 둔다
+      if (matchMedia('(pointer: coarse)').matches) $('q').blur(); else $('q').select();
+      go(async (fresh) => {
+      const found = await ask('/api/find?q=' + encodeURIComponent(q)); if (!fresh()) return;
+      return found.length ? open(found[0], found.slice(1), fresh) : `‘${q}’에 맞는 종목을 찾지 못했습니다. 영어 이름이나 티커로도 찾아 보세요.`;
+    }); };
+    window.dash.onData(paintList); paintList();
+  };
+  window.sheet = {calc, tab};
+})();

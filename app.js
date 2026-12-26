@@ -15,12 +15,13 @@
   };
   // 갱신 표는 한 번만 쓸 수 있어서, 탭이 여러 개여도 한 곳에서만 새로 받는다
   const renew = () => { const run = async () => { session = load() ?? session; if (session && session.until - Date.now() > 60000) return; if (!session) throw new Out(); keep(await auth('token?grant_type=refresh_token', {refresh_token: session.refresh})); }; return navigator.locks ? navigator.locks.request(KEEP, run) : run(); };
+  // ‘/’로 시작하는 주소는 이 사이트의 서버 기능(functions/api), 나머지는 자료 저장소다
   const call = async (path, opt = {}, again = true) => {
     if (!session || session.until - Date.now() < 60000) await renew();
-    const r = await fetch(url + '/rest/v1/' + path, {...opt, headers: {apikey: key, Authorization: 'Bearer ' + session.access, 'Content-Type': 'application/json', ...opt.headers}});
+    const r = await fetch(path[0] === '/' ? path : url + '/rest/v1/' + path, {...opt, headers: {apikey: key, Authorization: 'Bearer ' + session.access, 'Content-Type': 'application/json', ...opt.headers}});
     if (r.status === 401 && again) { session.until = 0; localStorage.setItem(KEEP, JSON.stringify(session)); await renew(); return call(path, opt, false); }
     if (r.status === 401) throw new Out();
-    if (!r.ok) throw new Error(path.split('?')[0] + ' ' + r.status);
+    if (!r.ok) throw Object.assign(new Error(path.split('?')[0] + ' ' + r.status), {status: r.status});
     return r.status === 204 || r.headers.get('content-length') === '0' ? null : r.text().then((t) => t ? JSON.parse(t) : null);
   };
   const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -52,16 +53,18 @@
     window.dash = {data: get, calc: (id, c) => { calcs[id] = c; }, draw: (n, f) => { if (f) draws.push({n, f}); else paint(n); }, onData: (f) => ons.push(f), colors: ['var(--c1)', 'var(--c2)', 'var(--c3)'], setLink: (id) => { history.pushState(null, '', '#' + id); refresh(); }, refresh};
     const kindOf = (p) => p.split('/').at(-2), at = (kind, id) => `mine?owner=eq.${session.id}&kind=eq.${kind}&id=eq.${encodeURIComponent(id)}`;
     const put = async (kind, id, row) => { await call('mine?on_conflict=owner,kind,id', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify({owner: session.id, kind, id, row})}); mine = [...mine.filter((m) => m.kind !== kind || m.id !== id), {kind, id, row}]; own(); refresh(); };
+    const cut = async (kind, id) => { await call(at(kind, id), {method: 'DELETE', headers: {Prefer: 'return=minimal'}}); mine = mine.filter((m) => m.kind !== kind || m.id !== id); own(); refresh(); };
     const collection = (p) => { const kind = kindOf(p); return {
       add: (row) => put(kind, crypto.randomUUID(), row),
       doc: (id) => ({set: (row) => put(kind, id, row), update: (row) => put(kind, id, {...mine.find((m) => m.kind === kind && m.id === id)?.row, ...row}),
-        delete: async () => { await call(at(kind, id), {method: 'DELETE', headers: {Prefer: 'return=minimal'}}); mine = mine.filter((m) => m.kind !== kind || m.id !== id); own(); refresh(); }}),
+        delete: () => cut(kind, id)}),
     }; };
     window.door = {list: () => call('rpc/door', {method: 'POST', body: '{}'}), set: (who, let_in) => call('rpc/door_set', {method: 'POST', body: JSON.stringify({who, let_in})})};
     window.claude = {use: async (n) => n === 'db' ? {collection} : {id: async () => session.id}};
     const text = Object.fromEntries(pages.map((p) => [p.name, p.text]));
     const style = document.createElement('style'); style.textContent = text['app.css']; document.head.append(style);
     $('dash-root').innerHTML = text['page.html']; document.title = '투자 대시보드'; $('gate').hidden = true; $('dash-root').hidden = false;
+    try { window.sheet.tab({ask: call, saved: () => of('sheet'), put: (id, row) => put('sheet', id, row), cut: (id) => cut('sheet', id)}); } catch (x) { console.error('sheet', x); }
     for (const n of ['base.js', 'long.js', 'short.js', 'hold.js', 'rules.js', 'learn.js', 'top.js', 'door.js']) new Function(text[n])();
     $('log-out').addEventListener('click', logout);
     refresh(); let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(refresh, 120); });
