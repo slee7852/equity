@@ -2,6 +2,7 @@
 import {ask, days, get, json, read} from '../yahoo.js';
 import {older} from '../older.js';
 import {report, trades} from '../insider.js';
+import {trend} from '../trend.js';
 import {SITE} from '../site.js';
 
 const HOST = 'https://query1.finance.yahoo.com/';
@@ -58,6 +59,7 @@ export const onRequestGet = async ({request, env}) => {
     if (sec && b.currency === (sec.kr ? 'KRW' : 'USD')) b.q = older(b.q, sec, chart?.splits);
     if (own && chart) for (const c of [...b.q, ...b.y]) { const p = closeOn(chart, c.date), n = c.sh ?? null; c.cap = p && n ? p * n : null; }
     if (b.ttm) b.ttm.cap = own ? cap : null;                        // 주가와 재무제표의 통화가 다르면 나눌 수 없다
-    return Response.json({symbol, name: now.name ?? symbol, sector, price: now.price ?? null, unit: now.unit ?? null, cap, per, ...held, ...b}, {headers: {'Cache-Control': 'private, max-age=600'}});
+    const line = own ? trend(b.q, chart) : null;
+    return Response.json({symbol, name: now.name ?? symbol, sector, price: now.price ?? null, unit: now.unit ?? null, cap, per, ...held, ...b, trend: line}, {headers: {'Cache-Control': 'private, max-age=600'}});
   } catch (e) { console.error(symbol, e); return new Response(null, {status: 502}); }
 };

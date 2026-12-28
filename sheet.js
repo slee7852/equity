@@ -103,7 +103,7 @@
       <div class="sheet-scroll" tabindex="0" role="region" aria-label="재무표"><table class="sheet-table" id="sheet-table"></table></div><div class="sheet-notes" id="sheet-notes"></div></section>`;
     document.getElementById('tab-long').before(button); document.getElementById('long').after(panel);
     const $ = (id) => document.getElementById('sheet-' + id), say = (s) => { $('say').textContent = s; };
-    let now = null, span = 'q', turn = 0;
+    let now = null, span = 'q', turn = 0, psrOpen = false;
 
     /* 저장한 종목: 계정에 저장하고, 서버가 받지 않으면 이 기기에 남긴다 */
     const LOCAL = 'sheet-list', local = () => { try { return JSON.parse(localStorage.getItem(LOCAL)) ?? []; } catch { return []; } }, keepLocal = (a) => localStorage.setItem(LOCAL, JSON.stringify(a));
@@ -129,14 +129,46 @@
       $('keep').disabled = false; paintList();
     };
 
+    /* PSR 그래프: 표의 PSR을 누르면 바로 아래 줄에 펼치고, 다시 누르면 접는다 */
+    const psrButton = () => { const b = make('button', {type: 'button', className: 'psr-open'}, make('b', {textContent: 'PSR'}), make('span', {})); b.onclick = () => { psrOpen = !psrOpen; showTrend(); }; label(b); return b; };
+    const label = (b) => { b.setAttribute('aria-expanded', String(psrOpen)); b.lastChild.textContent = psrOpen ? '그래프 접기' : '그래프 보기'; };
+    const showTrend = () => {
+      const row = $('table').querySelector('[data-row=psr]'), b = row.querySelector('button'); $('trend')?.remove(); if (!b) return; label(b); if (!psrOpen) return;
+      const t = now.trend, x1 = (v) => v.toFixed(v < 1 ? 2 : 1), pct = (v) => (v < 0 && Math.round(v) ? '-' : '') + Math.abs(Math.round(v)) + '%', state = t.now < t.lo ? '평소보다 낮음' : t.now > t.hi ? '평소보다 높음' : '평소 범위 안';
+      const change = (name, old, v) => make('div', {}, make('dt', {textContent: name}), make('dd', {}, has(v) ? pct(v) : '–', ' ', make('small', {textContent: has(old) ? `1년 전 ${pct(old)}` : ''})));
+      const plot = make('div', {className: 'psr-plot'}), at = make('p', {className: 'cap psr-at'}), box = make('div', {className: 'psr-box'},
+        make('p', {className: 'psr-say'}, make('b', {textContent: state}), ` 지금 ${x1(t.now)}배, 평소 범위 ${x1(t.lo)}~${x1(t.hi)}배. 이 기간의 ${t.rank}%가 지금보다 낮았습니다.`), plot, at,
+        make('dl', {className: 'psr-why'}, change('매출 성장률', t.growOld, t.grow), change('순이익률', t.marginOld, t.margin)),
+        make('p', {className: 'cap', textContent: `${day(t.d[0])}부터 주마다 계산한 PSR입니다. 그래프와 위의 두 숫자는 최근 네 분기 기준이라 분기 표의 PSR(석 달 매출 기준)과 다릅니다. 평소 범위는 이 기간의 가운데 절반입니다.${t.v.length < 104 ? ' 자료가 2년이 안 되어 평소라고 하기에는 짧으니 가볍게만 참고하세요.' : ''}`}),
+        make('p', {className: 'cap', textContent: '매매 신호가 아니라 살펴볼 때를 알려 주는 표시입니다. 낮으면 매출과 이익률이 나빠진 탓은 아닌지, 높으면 성장이 빨라진 덕인지 먼저 보세요.'}));
+      const tr = make('tr', {id: 'sheet-trend'}, make('td', {colSpan: row.cells.length}, box)); row.after(tr); drawTrend(plot, at, t, x1);
+    };
+    const drawTrend = (plot, at, t, x1) => {
+      const W = plot.clientWidth, H = 210, L = 40, R = 74, T = 14, B = 26; if (!W) return;
+      const NS = 'http://www.w3.org/2000/svg', el = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (text) e.textContent = text; return e; };
+      const time = t.d.map((d) => Date.parse(d)), a = Math.min(...t.v), b = Math.max(...t.v), pad = (b - a) * .08 || 1, x = (ms) => L + (ms - time[0]) / (time.at(-1) - time[0]) * (W - L - R), y = (v) => H - B - (v - a + pad) / (b - a + 2 * pad) * (H - T - B), top = y(t.hi), low = y(t.lo), tight = Math.max(0, 15 - (low - top)) / 2;
+      const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, width: W, height: H, tabindex: 0, role: 'img', 'aria-label': `주마다 계산한 PSR. 지금 ${x1(t.now)}배, 평소 범위 ${x1(t.lo)}배에서 ${x1(t.hi)}배. 왼쪽과 오른쪽 화살표로 날짜별 값을 봅니다`});
+      svg.append(el('rect', {class: 'psr-band', x: L, y: top, width: W - L - R, height: Math.max(1, low - top)}), el('text', {x: L - 6, y: top + 4 - tight, 'text-anchor': 'end'}, x1(t.hi)), el('text', {x: L - 6, y: low + 4 + tight, 'text-anchor': 'end'}, x1(t.lo)));
+      for (let k = +t.d[0].slice(0, 4) + 1; k <= +t.d.at(-1).slice(0, 4); k++) { const p = x(Date.parse(k + '-01-01')); if (p > L + 14) svg.append(el('line', {class: 'psr-tick', x1: p, x2: p, y1: H - B, y2: H - B + 5}), el('text', {x: p, y: H - 6, 'text-anchor': 'middle'}, String(k))); }
+      const cross = el('line', {class: 'psr-cross', y1: T, y2: H - B}), dot = el('circle', {class: 'psr-dot', r: 4}), end = y(t.now); for (const e of [cross, dot]) e.style.display = 'none';
+      svg.append(cross, el('path', {class: 'psr-line', d: t.v.map((v, i) => (i && time[i] - time[i - 1] < 21 * 864e5 ? 'L' : 'M') + x(time[i]).toFixed(1) + ',' + y(v).toFixed(1)).join('')}), dot, el('circle', {class: 'psr-dot', r: 5, cx: x(time.at(-1)), cy: end}), el('text', {class: 'psr-now', x: x(time.at(-1)) + 10, y: end + 5}, '지금 ' + x1(t.now)));
+      let i = -1; const hint = '회색 띠가 평소 범위입니다. 선에 대면 날짜별 값이 나옵니다.', mark = (n) => { i = n; const on = n >= 0; for (const e of [cross, dot]) e.style.display = on ? '' : 'none'; at.textContent = on ? `${day(t.d[n])} PSR ${x1(t.v[n])}배` : hint; if (on) { const p = x(time[n]); cross.setAttribute('x1', p); cross.setAttribute('x2', p); dot.setAttribute('cx', p); dot.setAttribute('cy', y(t.v[n])); } };
+      const near = (e) => { const ms = time[0] + (e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R) * (time.at(-1) - time[0]); let n = 0; time.forEach((m, k) => { if (Math.abs(m - ms) < Math.abs(time[n] - ms)) n = k; }); mark(n); };
+      svg.onpointermove = svg.onpointerdown = near; svg.onpointerleave = (e) => { if (e.pointerType === 'mouse') mark(-1); }; svg.onblur = () => mark(-1);
+      svg.onkeydown = (e) => { const step = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (step) { e.preventDefault(); mark(Math.max(0, Math.min(time.length - 1, (i < 0 ? time.length - 1 : i) + step))); } };
+      mark(-1); plot.replaceChildren(svg);
+    };
+    let wide = 0; new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== wide) { wide = w; if (psrOpen && now) showTrend(); } }).observe($('table').parentElement);
+
     /* 그리기 */
     const paint = () => {
       // 2023년 분기는 2024년의 증가율을 내는 데만 쓰고 보여 주지 않는다
       const quarter = span === 'q', cols = quarter ? calc(now.q, true).filter((c, i) => i < 5 || c.date >= '2024-02-15') : calc([now.ttm, ...now.y].filter(Boolean)), dates = () => cols.map((c) => { const th = make('th', {scope: 'col'}); th.append(...(c === cols[0] && span === 'y' && now.ttm ? ['TTM', make('small', {textContent: day(c.date) + '까지'})] : [day(c.date)])); return th; });
       $('table').replaceChildren(...PARTS.map(([title, rows]) => make('tbody', {}, make('tr', {className: 'sheet-head'}, make('th', {scope: 'rowgroup', textContent: title}), ...dates()), ...rows.filter(([k]) => quarter || k !== 'sh_q').map(([key, name, what, how, tone]) => {
-        const sub = name[0] === '-', about = !quarter && key === 'sh_g' ? '늘거나 준 비율, %' : what, tr = make('tr', {className: [sub && 'sheet-sub', tone && 'sheet-' + tone].filter(Boolean).join(' ')}, make('th', {scope: 'row'}, make('b', {textContent: sub ? name.slice(1) : name}), ' ', make('small', {textContent: glue(about)})), ...cols.map((c) => make('td', {className: has(c[key]) ? '' : 'none', textContent: show(c[key], how)})));
+        const sub = name[0] === '-', about = !quarter && key === 'sh_g' ? '늘거나 준 비율, %' : what, tr = make('tr', {className: [sub && 'sheet-sub', tone && 'sheet-' + tone].filter(Boolean).join(' ')}, make('th', {scope: 'row'}, key === 'psr' && now.trend ? psrButton() : make('b', {textContent: sub ? name.slice(1) : name}), ' ', make('small', {textContent: glue(about)})), ...cols.map((c) => make('td', {className: has(c[key]) ? '' : 'none', textContent: show(c[key], how)})));
         tr.dataset.row = key; return tr;
       }))));
+      if (psrOpen) showTrend();
       for (const b of $('spans').children) b.setAttribute('aria-pressed', String(b.dataset.span === span));
       const money = coin(now.currency), price = coin(now.unit), notes = [];
       $('unit').textContent = `${money} 기준. 금액은 천 단위이고 주당 값은 그대로입니다. ▲는 마이너스입니다.`;
@@ -146,6 +178,7 @@
       if (now.unit && now.unit !== now.currency) notes.push(`주가는 ${price}, 재무제표는 ${money} 기준입니다.`);
       notes.push(span === 'q' ? '분기 숫자는 석 달치입니다. 증가율은 1년 전 같은 분기와 견준 값입니다. C/A, ROTC, ROIC, PSR도 석 달치 이익과 매출로 계산하므로, 연간 값과 비교할 때는 연간 표를 보세요.' : (now.ttm ? 'TTM은 최근 네 분기를 더한 값입니다. ' : '') + '증가율은 오른쪽 칸과 견준 값입니다.', '장부가치는 가장 오래된 열의 보통주 자본에서 시작하고 배당과 자사주 매입을 빼지 않습니다. 그래서 실제 자본보다 클 수 있습니다. 야후에 없는 숫자는 –로 둡니다.');
       if (quarter) notes.push(cols.length > 5 ? '야후는 최근 다섯 분기만 줍니다. 그 앞은 미국 증권거래위원회(SEC) 공시로 채웠고, 야후와 뜻이 같다고 확인된 항목만 넣어 빈칸이 있을 수 있습니다.' : '이 회사는 미국 증권거래위원회(SEC)에 분기 재무제표를 내지 않거나 자료가 없어, 야후가 주는 최근 분기만 보여 줍니다.');
+      if (!now.trend) notes.push('PSR 그래프는 주가와 재무제표의 통화가 같고, 최근 네 분기 매출을 한 해 넘게 이어서 낼 수 있는 회사만 나옵니다.');
       $('notes').replaceChildren(...notes.map((s) => make('p', {className: 'cap', textContent: s})));
     };
     $('spans').onclick = (e) => { const s = e.target.closest('[data-span]')?.dataset.span; if (s && s !== span) { span = s; paint(); } };
