@@ -106,5 +106,6 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(-
 #dash-root .psr-biz{padding:10px 14px;border-left:3px solid var(--color-fg-muted);background:color-mix(in oklab,var(--color-fg) 5%,var(--color-panel))}
 #dash-root .psr-biz.poor{border-color:var(--color-warn)}
 #dash-root .psr-biz span{display:block;font-size:13px;color:var(--color-fg-muted)}
+#dash-root .psr-biz small{display:block;margin-top:4px;font-size:13px;color:var(--color-fg-muted)}
 #dash-root .psr-biz b{margin-right:6px;font-weight:700}
 @media (max-width:700px){#dash-root .psr-open{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;min-height:44px;margin-left:-6px;padding:4px 7px}#dash-root .psr-open span{font-size:12px}}

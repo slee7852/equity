@@ -132,39 +132,48 @@
     /* PSR 그래프: 표의 PSR을 누르면 바로 아래 줄에 펼치고, 다시 누르면 접는다 */
     const psrButton = () => { const b = make('button', {type: 'button', className: 'psr-open'}, make('b', {textContent: 'PSR'}), make('span', {})); b.onclick = () => { psrOpen = !psrOpen; showTrend(); }; label(b); return b; };
     const label = (b) => { b.setAttribute('aria-expanded', String(psrOpen)); b.lastChild.textContent = psrOpen ? '그래프 접기' : '그래프 보기'; };
+    // 사업 확인: 사고팔라는 말이 아니라 있는 사실만 적는다. 이익률은 1년 전보다 2%p 넘게 달라졌을 때만 변한 것으로 본다
+    const NAME = {op: '영업이익률', ni: '순이익률'}, moved = (gap) => gap < -2 ? '하락' : gap > 2 ? '상승' : '유지';
+    const check = (t, pct, up) => {
+      if (![t.grow, t.margin, t.marginOld].every(has)) return {poor: false, biz: ['최근 1년과 그 전해를 견줄 자료가 모자라 판단하지 않습니다.']};
+      const m = NAME[t.by], red = t.by === 'op' ? '영업적자' : '적자', black = t.by === 'op' ? '영업흑자' : '흑자', gap = t.margin - t.marginOld, g = Math.round(t.grow), less = g < 0, loss = Math.round(t.margin) < 0, was = Math.round(t.marginOld) < 0, fall = !loss && gap < -2;
+      const word = loss ? red + (!was ? ' 전환' : gap > 2 ? ' 줄어듦' : gap < -2 ? ' 커짐' : ' 지속') : was ? black + ' 전환' : `${m} ${moved(gap)}`;
+      const why = [less && ['매출이 줄고', '매출이 줄어든'], loss ? [, was ? `${red}가 이어지는` : `${red}로 돌아선`] : fall && [, `${m}이 떨어진`]].filter(Boolean), poor = why.length > 0;
+      const net = t.net - t.netOld, apart = t.by === 'op' && has(t.net) && has(t.netOld) && moved(net) !== moved(gap) && Math.abs(net - gap) > 3;
+      const note = t.by === 'ni' ? '영업이익률을 1년 전과 견줄 자료가 없어 순이익률로 봅니다.' : apart ? `순이익률은 1년 전 ${pct(t.netOld)}, 지금 ${pct(t.net)}로 흐름이 다릅니다. 일회성 손익이나 세금의 영향일 수 있습니다.` : '';
+      return {poor, biz: [make('b', {textContent: `매출 ${less ? '감소' : g ? '증가' : '유지'}, ${word}`}), ` 최근 1년 매출은 그 전해보다 ${up(t.grow)}, ${m}은 1년 전 ${pct(t.marginOld)}, 지금 ${pct(t.margin)}입니다.${poor ? ` ${why.length > 1 ? why[0][0] + ' ' + why[1][1] : why[0][1]} 까닭을 확인하세요.` : ''}`, ...(note ? [make('small', {textContent: note})] : [])]};
+    };
     const showTrend = () => {
       const row = $('table').querySelector('[data-row=psr]'), b = row.querySelector('button'); $('trend')?.remove(); if (!b) return; label(b); if (!psrOpen) return;
       const t = now.trend, x1 = (v) => v.toFixed(v < 1 ? 2 : 1), pct = (v) => (v < 0 && Math.round(v) ? '-' : '') + Math.abs(Math.round(v)) + '%', state = t.now < t.lo ? '평소보다 낮음' : t.now > t.hi ? '평소보다 높음' : '평소 범위 안';
-      // 사업 확인: 사고팔라는 말이 아니라 있는 사실만 적는다. 순이익률은 1년 전보다 2%p 넘게 달라졌을 때만 변한 것으로 본다
-      const gap = has(t.margin) && has(t.marginOld) ? t.margin - t.marginOld : null, known = has(t.grow) && gap !== null, loss = known && t.margin < 0, poor = known && (t.grow < 0 || gap < -2 || loss);
-      const biz = known ? [make('b', {textContent: `매출 ${t.grow < 0 ? '감소' : '증가'}, ${loss ? (t.marginOld >= 0 ? '적자 전환' : gap > 2 ? '적자이지만 줄어듦' : '적자') : '순이익률 ' + (gap < -2 ? '하락' : gap > 2 ? '상승' : '유지')}`}), ` 최근 1년 매출은 그 전해보다 ${pct(t.grow)}, 순이익률은 ${pct(t.margin)}(1년 전 ${pct(t.marginOld)})입니다.${poor ? ' 까닭을 확인할 필요가 있습니다.' : ''}`] : ['최근 1년과 그 전해를 견줄 자료가 모자라 판단하지 않습니다.'];
+      const up = (v) => (Math.round(v) > 0 ? '+' : '') + pct(v), {poor, biz} = check(t, pct, up);
       const plot = make('div', {className: 'psr-plot'}), at = make('p', {className: 'cap psr-at'}), box = make('div', {className: 'psr-box'},
         make('p', {className: 'psr-say'}, make('b', {textContent: state}), ` 지금 ${x1(t.now)}배, 평소 범위 ${x1(t.lo)}~${x1(t.hi)}배. 이 기간의 ${t.rank}%가 지금보다 낮았습니다.`), plot, at,
         make('p', {className: 'psr-biz' + (poor ? ' poor' : '')}, make('span', {textContent: '사업 확인'}), ...biz),
-        make('p', {className: 'cap', textContent: `${day(t.d[0])}부터 주마다 계산한 PSR입니다. 세 그래프 모두 최근 네 분기 기준이고 실적은 분기 말 45일 뒤부터 반영합니다. 그래서 분기 표의 PSR(석 달 매출 기준)과 다릅니다. 평소 범위는 이 기간의 가운데 절반입니다.${t.v.length < 104 ? ' 자료가 2년이 안 되어 평소라고 하기에는 짧으니 가볍게만 참고하세요.' : ''}`}),
-        make('p', {className: 'cap', textContent: '매매 신호가 아닙니다. 과거 시험(2013~2026년, S&P 500)에서는 PSR이 낮을 때 사고 높을 때 파는 방법이 계속 보유하는 것보다 낫지 않았습니다.'}));
-      const tr = make('tr', {id: 'sheet-trend'}, make('td', {colSpan: row.cells.length}, box)); row.after(tr); drawTrend(plot, at, t, x1, pct);
+        make('p', {className: 'cap', textContent: `최근 1년 실적 기준이라 분기 표의 숫자(석 달 기준)와 다릅니다. 평소 범위는 ${day(t.d[0])}부터의 가운데 절반입니다.${t.v.length < 104 ? ' 자료가 2년이 안 되어 참고만 하세요.' : ''}`}),
+        make('p', {className: 'cap', textContent: '매매 신호가 아닙니다. 2013~2026년 S&P 500 시험에서 PSR이 낮을 때 사고 높을 때 파는 방법은 계속 보유보다 낫지 않았습니다.'}));
+      const tr = make('tr', {id: 'sheet-trend'}, make('td', {colSpan: row.cells.length}, box)); row.after(tr); drawTrend(plot, at, t, x1, pct, up);
     };
-    const drawTrend = (plot, at, t, x1, pct) => {
+    const drawTrend = (plot, at, t, x1, pct, up) => {
       const W = plot.clientWidth, P = 184, SUB = 92, H = P + 2 * SUB + 26, L = 44, R = 74, T = 28, B = H - P; if (!W) return;
       const NS = 'http://www.w3.org/2000/svg', el = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (text) e.textContent = text; return e; };
       const time = t.d.map((d) => Date.parse(d)), a = Math.min(...t.v), b = Math.max(...t.v), pad = (b - a) * .08 || 1, x = (ms) => L + (ms - time[0]) / (time.at(-1) - time[0]) * (W - L - R), y = (v) => H - B - (v - a + pad) / (b - a + 2 * pad) * (H - T - B), top = y(t.hi), low = y(t.lo), tight = Math.max(0, 15 - (low - top)) / 2;
-      const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, width: W, height: H, tabindex: 0, role: 'img', 'aria-label': `위에서부터 PSR, 매출 성장률, 순이익률. 주마다 계산한 PSR은 지금 ${x1(t.now)}배, 평소 범위 ${x1(t.lo)}배에서 ${x1(t.hi)}배. 왼쪽과 오른쪽 화살표로 날짜별 값을 봅니다`});
+      const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, width: W, height: H, tabindex: 0, role: 'img', 'aria-label': `위에서부터 PSR, 매출 성장률, ${NAME[t.by]}. 주마다 계산한 PSR은 지금 ${x1(t.now)}배, 평소 범위 ${x1(t.lo)}배에서 ${x1(t.hi)}배. 왼쪽과 오른쪽 화살표로 날짜별 값을 봅니다`});
       svg.append(el('rect', {class: 'psr-band', x: L, y: top, width: W - L - R, height: Math.max(1, low - top)}), el('text', {x: L - 6, y: top + 4 - tight, 'text-anchor': 'end'}, x1(t.hi)), el('text', {x: L - 6, y: low + 4 + tight, 'text-anchor': 'end'}, x1(t.lo)));
       for (let k = +t.d[0].slice(0, 4) + 1; k <= +t.d.at(-1).slice(0, 4); k++) { const p = x(Date.parse(k + '-01-01')); if (p > L + 14) svg.append(el('line', {class: 'psr-tick', x1: p, x2: p, y1: T, y2: H - 22}), el('text', {x: p, y: H - 6, 'text-anchor': 'middle'}, String(k))); }
       const cross = el('line', {class: 'psr-cross', y1: T, y2: H - 22}), dot = el('circle', {class: 'psr-dot', r: 4}), end = y(t.now); for (const e of [cross, dot]) e.style.display = 'none';
       svg.append(cross, el('path', {class: 'psr-line', d: t.v.map((v, i) => (i && time[i] - time[i - 1] < 21 * 864e5 ? 'L' : 'M') + x(time[i]).toFixed(1) + ',' + y(v).toFixed(1)).join('')}), dot, el('circle', {class: 'psr-dot', r: 5, cx: x(time.at(-1)), cy: end}), el('text', {class: 'psr-now', x: x(time.at(-1)) + 10, y: end + 5}, '지금 ' + x1(t.now)));
       svg.append(el('text', {class: 'psr-title', x: 0, y: 14}, 'PSR, 배'));
       // 아래 두 칸: 눈금이 서로 달라 겹치지 않고 날짜만 맞춰 따로 그린다
-      [['g', '매출 성장률'], ['m', '순이익률']].forEach(([k, name], n) => {
+      [['g', '매출 성장률'], ['m', NAME[t.by]]].forEach(([k, name], n) => {
         const o = P + n * SUB, p = t.biz.filter((c) => has(c[k])); svg.append(el('text', {class: 'psr-title', x: 0, y: o + 18}, name + ', %')); if (!p.length) return void svg.append(el('text', {x: L, y: o + 52}, '자료 없음'));
         const all = p.map((c) => c[k]), hi = Math.max(...all, 0), lo = Math.min(...all, 0), yy = (v) => o + 80 - (v - lo) / ((hi - lo) || 1) * 48, X = (c) => x(Date.parse(c.d)), z = p.at(-1);
         svg.append(el('line', {class: 'psr-zero', x1: L, x2: W - R, y1: yy(0), y2: yy(0)}), el('text', {x: L - 6, y: yy(0) + 4, 'text-anchor': 'end'}, '0'));
         const peak = hi > -lo ? hi : lo; if (Math.abs(yy(peak) - yy(0)) > 14) svg.append(el('text', {x: L - 6, y: yy(peak) + 4, 'text-anchor': 'end'}, String(Math.round(peak))));
-        svg.append(el('path', {class: 'psr-line', d: 'M' + p.map((c) => X(c).toFixed(1) + ',' + yy(c[k]).toFixed(1)).join('L')}), ...p.map((c) => el('circle', {class: 'psr-dot', r: 3.5, cx: X(c), cy: yy(c[k])})), el('text', {class: 'psr-now', x: W - R + 10, y: yy(z[k]) + 5}, pct(z[k])));
+        svg.append(el('path', {class: 'psr-line', d: 'M' + p.map((c) => X(c).toFixed(1) + ',' + yy(c[k]).toFixed(1)).join('L')}), ...p.map((c) => el('circle', {class: 'psr-dot', r: 3.5, cx: X(c), cy: yy(c[k])})), el('text', {class: 'psr-now', x: W - R + 10, y: yy(z[k]) + 5}, (k === 'g' ? up : pct)(z[k])));
       });
-      const then = (d) => t.biz.findLast((c) => c.d <= d), say = (k, name, d) => { const c = then(d); return has(c?.[k]) ? `, ${name} ${pct(c[k])}` : ''; };
-      let i = -1; const hint = '회색 띠가 평소 범위입니다. 선에 대면 날짜별 값이 나옵니다.', mark = (n) => { i = n; const on = n >= 0; for (const e of [cross, dot]) e.style.display = on ? '' : 'none'; at.textContent = on ? `${day(t.d[n])} PSR ${x1(t.v[n])}배${say('g', '매출 성장률', t.d[n])}${say('m', '순이익률', t.d[n])}` : hint; if (on) { const p = x(time[n]); cross.setAttribute('x1', p); cross.setAttribute('x2', p); dot.setAttribute('cx', p); dot.setAttribute('cy', y(t.v[n])); } };
+      const then = (d) => t.biz.findLast((c) => c.d <= d), say = (k, name, d) => { const c = then(d); return has(c?.[k]) ? `, ${name} ${(k === 'g' ? up : pct)(c[k])}` : ''; };
+      let i = -1; const hint = '회색 띠가 평소 범위입니다. 선에 대면 날짜별 값이 나옵니다.', mark = (n) => { i = n; const on = n >= 0; for (const e of [cross, dot]) e.style.display = on ? '' : 'none'; at.textContent = on ? `${day(t.d[n])} PSR ${x1(t.v[n])}배${say('g', '매출 성장률', t.d[n])}${say('m', NAME[t.by], t.d[n])}` : hint; if (on) { const p = x(time[n]); cross.setAttribute('x1', p); cross.setAttribute('x2', p); dot.setAttribute('cx', p); dot.setAttribute('cy', y(t.v[n])); } };
       const near = (e) => { const ms = time[0] + (e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R) * (time.at(-1) - time[0]); let n = 0; time.forEach((m, k) => { if (Math.abs(m - ms) < Math.abs(time[n] - ms)) n = k; }); mark(n); };
       svg.onpointermove = svg.onpointerdown = near; svg.onpointerleave = (e) => { if (e.pointerType === 'mouse') mark(-1); }; svg.onblur = () => mark(-1);
       svg.onkeydown = (e) => { const step = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (step) { e.preventDefault(); mark(Math.max(0, Math.min(time.length - 1, (i < 0 ? time.length - 1 : i) + step))); } };
