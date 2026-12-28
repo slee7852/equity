@@ -104,7 +104,7 @@
       <section aria-labelledby="sheet-h-income"><div class="sheet-graph-head"><h3 id="sheet-h-income">손익계산서</h3><p class="sheet-legend" id="sheet-when"></p></div><div class="sheet-inbox"><table class="sheet-income" id="sheet-income"></table></div><p class="cap">비중은 매출 대비이고 순이익은 보통주 주주 몫입니다.</p></section></div>
       <details class="sheet-in" id="sheet-in"></details>
       <h3 class="sheet-all">전체 지표</h3><p class="cap" id="sheet-unit"></p>
-      <div class="sheet-scroll" tabindex="0" role="region" aria-label="전체 지표"><table class="sheet-table" id="sheet-table"></table></div><div class="sheet-notes" id="sheet-notes"></div></section>`;
+      <div class="sheet-scroll" tabindex="0" role="region" aria-label="전체 지표"><table class="sheet-table" id="sheet-table"></table></div><div class="sheet-bar" id="sheet-bar" hidden><button type="button" id="sheet-newer" aria-label="최근 쪽 열 보기">‹</button><input type="range" id="sheet-rail" min="0" step="1" value="0" aria-label="표를 좌우로 움직이기"><button type="button" id="sheet-older" aria-label="지난 쪽 열 보기">›</button></div><div class="sheet-notes" id="sheet-notes"></div></section>`;
     document.getElementById('tab-long').before(button); document.getElementById('long').after(panel);
     const $ = (id) => document.getElementById('sheet-' + id), say = (s) => { $('say').textContent = s; };
     let now = null, span = 'q', turn = 0;
@@ -231,6 +231,18 @@
       if (now.trend) { const t = now.trend, f = (v) => v.toFixed(v < 1 ? 2 : 1); $('psr').textContent = `PSR은 지금 ${f(t.now)}배, 평소 ${f(t.lo)}~${f(t.hi)}배(회색 띠, ${day(t.d[0])}부터)로 ${t.now < t.lo ? '평소보다 낮습니다' : t.now > t.hi ? '평소보다 높습니다' : '평소 범위 안입니다'}. 최근 1년 매출로 나눠서, 석 달 매출로 나눈 분기 표의 PSR보다 작습니다.${t.v.length < 104 ? ' 자료가 2년이 안 되어 참고만 하세요.' : ''} 매매 신호가 아닙니다. 2013~2026년 S&P 500 시험에서 PSR이 낮을 때 사고 높을 때 파는 방법은 계속 보유보다 낫지 않았습니다.`; }
       mark(0); plot.replaceChildren(svg);
     };
+    // 표가 길어 맨 아래의 막대가 안 보이므로, 같은 막대를 화면 아래에 붙여 표와 함께 움직인다
+    const table = $('table').parentElement, rail = $('rail'), ends = () => { const most = table.scrollWidth - table.clientWidth; $('newer').disabled = table.scrollLeft < 2; $('older').disabled = table.scrollLeft > most - 2; };
+    const fit = () => { const over = table.scrollWidth - table.clientWidth; $('bar').hidden = over < 2; rail.max = over; rail.style.setProperty('--thumb', Math.max(48, Math.round(rail.clientWidth * table.clientWidth / table.scrollWidth)) + 'px'); rail.value = table.scrollLeft; ends(); };
+    table.onscroll = () => { rail.value = table.scrollLeft; ends(); }; rail.oninput = () => { table.scrollLeft = rail.value; };
+    // 넓은 손잡이는 브라우저가 가운데를 잡은 것으로 쳐서 튄다. 잡은 자리에서 끈 만큼만 움직인다
+    rail.onpointerdown = (e) => {
+      if (e.button) return; e.preventDefault(); rail.focus({preventScroll: true}); rail.setPointerCapture(e.pointerId);
+      const thumb = parseFloat(rail.style.getPropertyValue('--thumb')), room = rail.clientWidth - thumb, most = table.scrollWidth - table.clientWidth, x = e.clientX - rail.getBoundingClientRect().left, at = table.scrollLeft / most * room, grip = x >= at && x <= at + thumb ? x - at : thumb / 2;
+      const go = (m) => { table.scrollLeft = (m.clientX - rail.getBoundingClientRect().left - grip) / room * most; }; go(e); rail.onpointermove = go; rail.onpointerup = rail.onpointercancel = () => { rail.onpointermove = null; };
+    };
+    for (const [id, way] of [['newer', -1], ['older', 1]]) $(id).onclick = () => table.scrollBy({left: way * Math.max(160, (table.clientWidth - $('table').querySelector('th').offsetWidth) * .7), behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'});
+    const seen = new ResizeObserver(fit); seen.observe(table); seen.observe($('table'));
     let wide = 0; new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== wide) { wide = w; if (now) paint(); } }).observe($('plot'));
 
     /* 그리기 */

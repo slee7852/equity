@@ -40,6 +40,19 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(-
 #dash-root .sheet-spans .my-btn:last-child{border-radius:0 var(--cds-radius) var(--cds-radius) 0}
 /* 옆에 숫자가 더 있으면 오른쪽 끝에 그늘이 보인다. 끝까지 밀면 사라진다 */
 #dash-root .sheet-scroll{overflow-x:auto;background:linear-gradient(to left,var(--color-panel) 40%,transparent) right/44px 100% no-repeat local,linear-gradient(to left,color-mix(in oklab,var(--color-fg) 26%,var(--color-panel)),transparent) right/16px 100% no-repeat scroll}
+#dash-root .sheet-scroll{scrollbar-width:none}
+#dash-root .sheet-bar{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;gap:8px;padding:6px 0;background:var(--color-panel);border-top:1px solid color-mix(in oklab,var(--color-fg) 14%,var(--color-panel))}
+#dash-root .sheet-bar[hidden]{display:none}
+#dash-root .sheet-bar button{flex:none;width:36px;min-height:32px;padding:0;border:1px solid color-mix(in oklab,var(--color-fg) 30%,var(--color-panel));border-radius:4px;background:var(--color-panel);color:var(--color-fg);font-size:20px;line-height:1;cursor:pointer}
+#dash-root .sheet-bar button:disabled{opacity:.35;cursor:default}
+#dash-root #sheet-rail{--track:color-mix(in oklab,var(--color-fg) 8%,var(--color-panel));--grip:color-mix(in oklab,var(--color-fg) 45%,var(--color-panel));flex:1;min-width:0;height:24px;margin:0;padding:0;border:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
+#dash-root #sheet-rail::-webkit-slider-runnable-track{height:12px;border-radius:6px;background:var(--track)}
+#dash-root #sheet-rail::-moz-range-track{height:12px;border-radius:6px;background:var(--track)}
+#dash-root #sheet-rail::-webkit-slider-thumb{-webkit-appearance:none;width:var(--thumb,120px);height:12px;border:0;border-radius:6px;background:var(--grip)}
+#dash-root #sheet-rail::-moz-range-thumb{width:var(--thumb,120px);height:12px;border:0;border-radius:6px;background:var(--grip)}
+#dash-root #sheet-rail:hover{--grip:color-mix(in oklab,var(--color-fg) 65%,var(--color-panel))}
+#dash-root .sheet-bar :focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media (pointer:coarse){#dash-root .sheet-bar{display:none}}
 #dash-root .sheet-scroll:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 #dash-root .sheet-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
 #dash-root .sheet-table th,#dash-root .sheet-table td{padding:6px 0 6px 22px;border:0;border-bottom:1px solid var(--color-border-line);color:var(--color-fg);font-size:14px;line-height:1.4;vertical-align:baseline;text-align:right;white-space:nowrap}
