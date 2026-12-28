@@ -20,11 +20,17 @@
       // 기업 전체의 잉여현금: 영업현금흐름에 세금을 뺀 이자비용을 되돌려 더하고 자본적지출을 뺀다
       c.fcff = has(c.ocf) && has(c.capex) ? c.ocf + c.capex + (has(c.int) ? c.int * (1 - (has(c.rate) ? c.rate : 0.21)) : 0) : null;
       for (const k of PER) c[k + '_ps'] = div(c[k], c.sh);
-      c.psr = div(c.cap, c.rev); c.opinc_m = div(c.opinc, c.rev, 100); c.pre_m = div(c.pre, c.rev, 100);
+      c.opinc_m = div(c.opinc, c.rev, 100); c.pre_m = div(c.pre, c.rev, 100);
       c.rotc = div(c.ni, c.tc, 100); c.roic = div(c.ni, c.ic, 100); c.fcf_ni = div(c.fcf, c.ni); c.ocf_ni = div(c.ocf, c.ni);
       c.ca = div(c.ni, c.eq, 100);
       c.qd = has(c.capex) ? div(-c.capex, c.dep, 100) : null;
     }
+    // PSR은 1년 매출로 나눈다. 분기 표에서는 잇따른 네 분기를 더하고, 하나라도 없으면 비워 둔다
+    out.forEach((c, i) => {
+      const year = yearly ? out.slice(i, i + 4) : [c];
+      const whole = year.every((q) => has(q.rev)) && (!yearly || (year.length === 4 && Math.abs(apart(c, year[3]) - 274) <= 25));
+      c.psr = whole ? div(c.cap, year.reduce((s, q) => s + q.rev, 0)) : null;
+    });
     // 장부가치: 가장 오래된 열은 보통주 자본에서 출발하고, 그 뒤로는 앞 열의 클린 서플러스 이익을 쌓는다
     // 분기 표는 2023년 말부터 쌓는다. 오래된 분기의 이익이 비어 있으면 그 뒤에서 새로 출발한다
     let from = out.length - 1;
@@ -45,7 +51,7 @@
 
   /* 줄: 항목, 엑셀의 이름(‘-’로 시작하면 바로 위 줄에 딸린 줄), 풀이, 자리(k 천 단위, n 주식 수, 2 소수 둘째 자리), 엑셀에서 강조한 색 */
   const PARTS = [
-    ['시가총액', [['cap', 'MARKET CAP', '시가총액. 지난 기간은 기간 말 주가 × 주식 수', 'k'], ['psr', '-PSR', '시가총액 ÷ 그 기간 매출, 배', '2', 'blue']]],
+    ['시가총액', [['cap', 'MARKET CAP', '시가총액. 지난 기간은 기간 말 주가 × 주식 수', 'k'], ['psr', '-PSR', '시가총액 ÷ 1년 매출, 배', '2', 'blue']]],
     ['손익', [
       ['rev', 'REVENUE', '매출', 'k'], ['rev_g', '-GROWTH', '증가율, %', '2', 'red'], ['rev_ps', '-PER SHARE', '주당 매출', '2'], ['rev_ps_g', '-GROWTH', '주당 매출 증가율, %', '2', 'red'],
       ['gp', 'GROSS PROFIT', '매출총이익', 'k', 'bold'], ['gp_g', '-GROWTH', '증가율, %', '2', 'red'], ['gp_m', '-MARKUP', '매출총이익률, %', '2', 'blue'],
@@ -143,7 +149,7 @@
       if (cols.some((c) => c.eq < 0)) notes.push('보통주 자본이 마이너스인 기간이 있습니다. 이런 기간의 C/A(자본효율)는 뜻이 없으니 보지 마세요. 자사주를 많이 사들인 회사에서 흔합니다.');
       if (!now.quarters) notes.push('분기 손익을 발표하지 않는 회사라 연간 숫자를 먼저 보여 줍니다.');
       if (now.unit && now.unit !== now.currency) notes.push(`주가는 ${price}, 재무제표는 ${money} 기준입니다.`);
-      notes.push(span === 'q' ? '분기 숫자는 석 달치입니다. 증가율은 1년 전 같은 분기와 견준 값입니다. C/A, ROTC, ROIC, PSR도 석 달치 이익과 매출로 계산하므로, 연간 값과 비교할 때는 연간 표를 보세요.' : (now.ttm ? 'TTM은 최근 네 분기를 더한 값입니다. ' : '') + '증가율은 오른쪽 칸과 견준 값입니다.', '장부가치는 가장 오래된 열의 보통주 자본에서 시작하고 배당과 자사주 매입을 빼지 않습니다. 그래서 실제 자본보다 클 수 있습니다. 야후에 없는 숫자는 –로 둡니다.');
+      notes.push(span === 'q' ? '분기 숫자는 석 달치입니다. 증가율은 1년 전 같은 분기와 견준 값입니다. PSR은 최근 네 분기 매출을 더해 계산하므로 연간 값과 바로 비교할 수 있습니다. C/A, ROTC, ROIC는 석 달치 이익으로 계산하므로, 연간 값과 비교할 때는 연간 표를 보세요.' : (now.ttm ? 'TTM은 최근 네 분기를 더한 값입니다. ' : '') + '증가율은 오른쪽 칸과 견준 값입니다.', '장부가치는 가장 오래된 열의 보통주 자본에서 시작하고 배당과 자사주 매입을 빼지 않습니다. 그래서 실제 자본보다 클 수 있습니다. 야후에 없는 숫자는 –로 둡니다.');
       if (quarter) notes.push(cols.length > 5 ? '야후는 최근 다섯 분기만 줍니다. 그 앞은 미국 증권거래위원회(SEC) 공시로 채웠고, 야후와 뜻이 같다고 확인된 항목만 넣어 빈칸이 있을 수 있습니다.' : '이 회사는 미국 증권거래위원회(SEC)에 분기 재무제표를 내지 않거나 자료가 없어, 야후가 주는 최근 분기만 보여 줍니다.');
       $('notes').replaceChildren(...notes.map((s) => make('p', {className: 'cap', textContent: s})));
     };
