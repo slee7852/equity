@@ -15,7 +15,7 @@ const pick = (lines, dates, q, key, near) => {
 };
 export const older = (q, book, splits = []) => {
   const last = q.at(-1); if (!last || !book) return q;
-  const got = {}, {d: dates, sh = [], tsy = [], ...rest} = book, at = (v, i) => v == null ? null : v * 1000;
+  const got = {}, {d: dates, sh = [], tsy = [], kr, kept = [], ...rest} = book, at = (v, i) => v == null ? null : v * 1000;
   for (const [k, lines] of Object.entries(rest)) got[k] = pick(lines.map((l) => l.map(at)), dates, q, k, close);
   // 공시한 뒤에 액면분할이 있었으면 지금 주식 수로 고친다
   const now = ({v, f}) => v.map((x, i) => x == null ? null : splits.filter((s) => s.date > f[i]).reduce((n, s) => n * s.by, x));
@@ -25,8 +25,14 @@ export const older = (q, book, splits = []) => {
   // 야후처럼 분기 말을 그 달의 마지막 날로 적는다. 6월 27일이나 8월 2일에 끝나는 분기도 있다
   const end = (d) => { const t = new Date(d), last = (m) => new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + m, 0)).toISOString().slice(0, 10); return t.getUTCDate() <= 14 ? last(0) : last(1); };
   const none = Object.fromEntries(Object.keys(last).map((k) => [k, null]));
-  const add = dates.map((date, i) => ({date, i})).filter((x) => x.date >= SINCE && x.date < last.date && days(x.date, last.date) > 45).sort((a, b) => a.date < b.date ? 1 : -1).map(({date, i}) => {
+  // kept: 야후에서 받아 보관해 둔 분기. 야후가 지운 뒤에도 남기고, 공시에 없는 감가상각비 같은 항목도 채운다
+  const every = [...dates.map((date, i) => ({date, i})), ...kept.filter((y) => !dates.some((d) => days(d, y.date) <= 20)).map(({date}) => ({date, i: -1}))];
+  const add = every.filter((x) => x.date >= SINCE && x.date < last.date && days(x.date, last.date) > 45).sort((a, b) => a.date < b.date ? 1 : -1).map(({date, i}) => {
     const c = {...none, date: end(date), ...Object.fromEntries(Object.entries(got).filter(([, v]) => v).map(([k, v]) => [k, v[i] ?? null]))};
+    const y = kept.find((x) => days(x.date, date) <= 20), split = (v) => v == null ? null : splits.filter((s) => s.date > y.at).reduce((n, s) => n * s.by, v);
+    if (y) for (const k of Object.keys(none)) if (k !== 'date') c[k] = k === 'sh' || k === 'tsy' ? c[k] ?? split(y[k]) : y[k] ?? c[k];
+    // 최근 분기에는 있는데 이 분기에 없는 이자. 0으로 치면 이익이 달라 보여서, 셈에 쓰지 않게 적어 둔다
+    if (kr) c.lack = ['nii', 'int'].filter((k) => c[k] == null && q.some((x) => x[k] != null));
     if (c.gp != null) { c.opex ??= c.opinc != null ? c.gp - c.opinc : null; c.opinc ??= c.opex != null ? c.gp - c.opex : null; }
     if (c.ocf != null && c.capex != null) c.fcf = c.ocf + c.capex;
     if (c.tax != null && c.pre > 0) c.rate = Math.min(1, Math.max(0, c.tax / c.pre));

@@ -1,5 +1,5 @@
 // /api 아래의 모든 기능 앞에서 승인된 회원인지 확인한다. 회원만 읽을 수 있는 pages 표가 읽히면 회원이다
-const SITE = {url: 'https://kwkbenlfuwssigyxpsog.supabase.co', key: 'sb_publishable_mmlQxw7C60yRrD4w70XMaw_c1VdSUEo'};   // config.js와 같은 공개 값
+import {SITE} from '../site.js';
 
 export const onRequest = async ({request, next}) => {
   const Authorization = request.headers.get('Authorization') ?? '';

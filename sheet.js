@@ -16,9 +16,10 @@
     const out = cols.map((c) => ({...c}));
     for (const c of out) {
       c.gp_m = div(c.gp, c.rev, 100); c.opex_p = div(c.opex, c.rev, 100); c.rd_p = div(c.rd, c.rev, 100); c.ni_m = div(c.ni, c.rev, 100); c.dep_p = div(c.dep, c.rev, 100);
-      c.csi = add(c.ni, c.nii);
+      const lack = c.lack ?? [];
+      c.csi = lack.includes('nii') ? null : add(c.ni, c.nii);
       // 기업 전체의 잉여현금: 영업현금흐름에 세금을 뺀 이자비용을 되돌려 더하고 자본적지출을 뺀다
-      c.fcff = has(c.ocf) && has(c.capex) ? c.ocf + c.capex + (has(c.int) ? c.int * (1 - (has(c.rate) ? c.rate : 0.21)) : 0) : null;
+      c.fcff = has(c.ocf) && has(c.capex) && !lack.includes('int') ? c.ocf + c.capex + (has(c.int) ? c.int * (1 - (has(c.rate) ? c.rate : 0.21)) : 0) : null;
       for (const k of PER) c[k + '_ps'] = div(c[k], c.sh);
       c.psr = div(c.cap, c.rev); c.opinc_m = div(c.opinc, c.rev, 100); c.pre_m = div(c.pre, c.rev, 100);
       c.rotc = div(c.ni, c.tc, 100); c.roic = div(c.ni, c.ic, 100); c.fcf_ni = div(c.fcf, c.ni); c.ocf_ni = div(c.ocf, c.ni);

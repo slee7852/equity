@@ -77,7 +77,7 @@
       if (state === 'wait') return gate(`${email} 계정으로 이용을 신청했습니다. 관리자가 승인하면 바로 이용할 수 있습니다.`, 'check', 'other');
       if (state === 'full') return gate('승인을 기다리는 사람이 너무 많아 요청을 남기지 못했습니다. 관리자에게 알려 주세요.', 'check', 'other');
       if (state !== 'ok') return gate(`${email} 계정은 이용할 수 없습니다. 관리자에게 문의해 주세요.`, 'other');
-      start(...await Promise.all([call('pages?select=name,text'), call('datasets?select=id,rows'), call('mine?select=kind,id,row')]));
+      start(...await Promise.all([call('pages?select=name,text'), call('datasets?select=id,rows&id=not.like.book_*'), call('mine?select=kind,id,row')]));
     } catch (e) {
       if (e instanceof Out) { keep(null); return gate('로그인이 풀렸습니다. 다시 로그인해 주세요.', 'google'); }
       console.error(e); gate('불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.', 'again');
