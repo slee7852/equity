@@ -2,7 +2,7 @@
 import {ask, days, get, json, read} from '../yahoo.js';
 import {older} from '../older.js';
 import {report, trades} from '../insider.js';
-import {trend} from '../trend.js';
+import {trend, weekly} from '../trend.js';
 import {SITE} from '../site.js';
 
 const HOST = 'https://query1.finance.yahoo.com/';
@@ -57,9 +57,11 @@ export const onRequestGet = async ({request, env}) => {
     const sh = b.q.find((c) => c.sh)?.sh ?? b.y.find((c) => c.sh)?.sh, own = now.unit === b.currency, year = (b.ttm ?? b.y[0])?.ni;
     const cap = now.cap ?? (own && sh ? now.price * sh : null), per = now.per ?? (own && cap && year > 0 ? cap / year : null);
     if (sec && b.currency === (sec.kr ? 'KRW' : 'USD')) b.q = older(b.q, sec, chart?.splits);
+    // 분기 자료에 주식 수가 없어도 같은 날 끝난 연간 자료에 있으면 그 값을 쓴다
+    for (const c of b.q) c.sh ??= b.y.find((x) => x.date === c.date)?.sh ?? null;
     if (own && chart) for (const c of [...b.q, ...b.y]) { const p = closeOn(chart, c.date), n = c.sh ?? null; c.cap = p && n ? p * n : null; }
     if (b.ttm) b.ttm.cap = own ? cap : null;                        // 주가와 재무제표의 통화가 다르면 나눌 수 없다
     const line = own ? trend(b.q, chart) : null;
-    return Response.json({symbol, name: now.name ?? symbol, sector, price: now.price ?? null, unit: now.unit ?? null, cap, per, ...held, ...b, trend: line}, {headers: {'Cache-Control': 'private, max-age=600'}});
+    return Response.json({symbol, name: now.name ?? symbol, sector, price: now.price ?? null, unit: now.unit ?? null, cap, per, ...held, ...b, trend: line, prices: weekly(chart)}, {headers: {'Cache-Control': 'private, max-age=600'}});
   } catch (e) { console.error(symbol, e); return new Response(null, {status: 502}); }
 };
