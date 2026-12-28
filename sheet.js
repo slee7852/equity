@@ -155,7 +155,7 @@
       const tr = make('tr', {id: 'sheet-trend'}, make('td', {colSpan: row.cells.length}, box)); row.after(tr); drawTrend(plot, at, t, x1, pct, up);
     };
     const drawTrend = (plot, at, t, x1, pct, up) => {
-      const W = plot.clientWidth, P = 184, SUB = 92, H = P + 2 * SUB + 26, L = 44, R = 74, T = 28, B = H - P; if (!W) return;
+      const W = plot.clientWidth, P = 184, SUB = 128, H = P + 2 * SUB + 26, L = 44, R = 74, T = 28, B = H - P; if (!W) return;
       const NS = 'http://www.w3.org/2000/svg', el = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (text) e.textContent = text; return e; };
       const time = t.d.map((d) => Date.parse(d)), a = Math.min(...t.v), b = Math.max(...t.v), pad = (b - a) * .08 || 1, x = (ms) => L + (ms - time[0]) / (time.at(-1) - time[0]) * (W - L - R), y = (v) => H - B - (v - a + pad) / (b - a + 2 * pad) * (H - T - B), top = y(t.hi), low = y(t.lo), tight = Math.max(0, 15 - (low - top)) / 2;
       const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, width: W, height: H, tabindex: 0, role: 'img', 'aria-label': `위에서부터 PSR, 매출 성장률, ${NAME[t.by]}. 주마다 계산한 PSR은 지금 ${x1(t.now)}배, 평소 범위 ${x1(t.lo)}배에서 ${x1(t.hi)}배. 왼쪽과 오른쪽 화살표로 날짜별 값을 봅니다`});
@@ -164,16 +164,17 @@
       const cross = el('line', {class: 'psr-cross', y1: T, y2: H - 22}), dot = el('circle', {class: 'psr-dot', r: 4}), end = y(t.now); for (const e of [cross, dot]) e.style.display = 'none';
       svg.append(cross, el('path', {class: 'psr-line', d: t.v.map((v, i) => (i && time[i] - time[i - 1] < 21 * 864e5 ? 'L' : 'M') + x(time[i]).toFixed(1) + ',' + y(v).toFixed(1)).join('')}), dot, el('circle', {class: 'psr-dot', r: 5, cx: x(time.at(-1)), cy: end}), el('text', {class: 'psr-now', x: x(time.at(-1)) + 10, y: end + 5}, '지금 ' + x1(t.now)));
       svg.append(el('text', {class: 'psr-title', x: 0, y: 14}, 'PSR, 배'));
-      // 아래 두 칸: 눈금이 서로 달라 겹치지 않고 날짜만 맞춰 따로 그린다
+      // 아래 두 칸: 분기마다 막대 하나, 막대마다 숫자 하나. PSR과 날짜를 맞춰 놓는다
+      const MEAN = {g: '최근 1년 매출이 그 전 1년보다 몇 % 늘었는지', op: '매출 100 가운데 본업으로 남긴 이익', ni: '매출 100 가운데 마지막에 남은 순이익'}, bars = [];
       [['g', '매출 성장률'], ['m', NAME[t.by]]].forEach(([k, name], n) => {
-        const o = P + n * SUB, p = t.biz.filter((c) => has(c[k])); svg.append(el('text', {class: 'psr-title', x: 0, y: o + 18}, name + ', %')); if (!p.length) return void svg.append(el('text', {x: L, y: o + 52}, '자료 없음'));
-        const all = p.map((c) => c[k]), hi = Math.max(...all, 0), lo = Math.min(...all, 0), yy = (v) => o + 80 - (v - lo) / ((hi - lo) || 1) * 48, X = (c) => x(Date.parse(c.d)), z = p.at(-1);
-        svg.append(el('line', {class: 'psr-zero', x1: L, x2: W - R, y1: yy(0), y2: yy(0)}), el('text', {x: L - 6, y: yy(0) + 4, 'text-anchor': 'end'}, '0'));
-        const peak = hi > -lo ? hi : lo; if (Math.abs(yy(peak) - yy(0)) > 14) svg.append(el('text', {x: L - 6, y: yy(peak) + 4, 'text-anchor': 'end'}, String(Math.round(peak))));
-        svg.append(el('path', {class: 'psr-line', d: 'M' + p.map((c) => X(c).toFixed(1) + ',' + yy(c[k]).toFixed(1)).join('L')}), ...p.map((c) => el('circle', {class: 'psr-dot', r: 3.5, cx: X(c), cy: yy(c[k])})), el('text', {class: 'psr-now', x: W - R + 10, y: yy(z[k]) + 5}, (k === 'g' ? up : pct)(z[k])));
+        const o = P + n * SUB, p = t.biz.filter((c) => has(c[k])), set = el('g', {class: 'psr-set'}); svg.append(set);
+        set.append(el('text', {class: 'psr-title', x: 0, y: o + 18}, name + ', %'), el('text', {class: 'psr-mean', x: 0, y: o + 36}, MEAN[k === 'g' ? 'g' : t.by])); if (!p.length) return void set.append(el('text', {x: L, y: o + 80}, '자료 없음'));
+        const X = (c) => x(Date.parse(c.d)), all = p.map((c) => c[k]), hi = Math.max(...all, 0), lo = Math.min(...all, 0), y0 = o + 60, y1 = o + (lo < 0 ? 104 : 116), yy = (v) => y1 - (v - lo) / ((hi - lo) || 1) * (y1 - y0), wide = Math.min(26, Math.max(6, Math.min(...p.slice(1).map((c, i) => X(c) - X(p[i])), 40) * .6));
+        p.forEach((c, i) => { const v = c[k], up0 = Math.round(v) >= 0, last = i === p.length - 1 ? ' last' : '', bar = el('rect', {class: 'psr-bar' + last, x: X(c) - wide / 2, width: wide, y: Math.min(yy(v), yy(0)), height: Math.max(1.5, Math.abs(yy(v) - yy(0)))}); bars.push([bar, c.d]); set.append(bar, el('text', {class: 'psr-num' + last, x: X(c), y: up0 ? yy(Math.max(v, 0)) - 5 : yy(v) + 14, 'text-anchor': 'middle'}, String(Math.round(v) || 0))); });
+        set.append(el('line', {class: 'psr-zero', x1: L, x2: W - R + wide / 2, y1: yy(0), y2: yy(0)}));
       });
-      const then = (d) => t.biz.findLast((c) => c.d <= d), say = (k, name, d) => { const c = then(d); return has(c?.[k]) ? `, ${name} ${(k === 'g' ? up : pct)(c[k])}` : ''; };
-      let i = -1; const hint = '회색 띠가 평소 범위입니다. 선에 대면 날짜별 값이 나옵니다.', mark = (n) => { i = n; const on = n >= 0; for (const e of [cross, dot]) e.style.display = on ? '' : 'none'; at.textContent = on ? `${day(t.d[n])} PSR ${x1(t.v[n])}배${say('g', '매출 성장률', t.d[n])}${say('m', NAME[t.by], t.d[n])}` : hint; if (on) { const p = x(time[n]); cross.setAttribute('x1', p); cross.setAttribute('x2', p); dot.setAttribute('cx', p); dot.setAttribute('cy', y(t.v[n])); } };
+      const then = (d) => t.biz.findLast((c) => c.d <= d), told = (d) => { const c = then(d), w = c ? [has(c.g) && `매출 성장률 ${up(c.g)}`, has(c.m) && `${NAME[t.by]} ${pct(c.m)}`].filter(Boolean) : []; return w.length ? `, ${+c.q.slice(0, 4)}년 ${+c.q.slice(5, 7)}월까지 1년: ${w.join(', ')}` : ''; };
+      let i = -1; const hint = '회색 띠가 평소 범위입니다. 막대는 분기마다 하나이고 맨 오른쪽이 최근입니다. 대면 날짜별 값이 나옵니다.', mark = (n) => { i = n; const on = n >= 0; for (const e of [cross, dot]) e.style.display = on ? '' : 'none'; const c = on && then(t.d[n]); for (const [e, d] of bars) e.classList.toggle('on', !!c && c.d === d); at.textContent = on ? `${day(t.d[n])} PSR ${x1(t.v[n])}배${told(t.d[n])}` : hint; if (on) { const p = x(time[n]); cross.setAttribute('x1', p); cross.setAttribute('x2', p); dot.setAttribute('cx', p); dot.setAttribute('cy', y(t.v[n])); } };
       const near = (e) => { const ms = time[0] + (e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R) * (time.at(-1) - time[0]); let n = 0; time.forEach((m, k) => { if (Math.abs(m - ms) < Math.abs(time[n] - ms)) n = k; }); mark(n); };
       svg.onpointermove = svg.onpointerdown = near; svg.onpointerleave = (e) => { if (e.pointerType === 'mouse') mark(-1); }; svg.onblur = () => mark(-1);
       svg.onkeydown = (e) => { const step = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (step) { e.preventDefault(); mark(Math.max(0, Math.min(time.length - 1, (i < 0 ? time.length - 1 : i) + step))); } };

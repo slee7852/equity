@@ -92,7 +92,7 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(-
 #dash-root .sheet-table #sheet-trend>td{background:var(--color-panel)}
 #dash-root .psr-box{position:sticky;left:0;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;width:100cqi;padding:14px 0 18px;word-break:keep-all}
 #dash-root .psr-say b{margin-right:6px;font-size:17px;font-weight:700}
-#dash-root .psr-plot{width:100%;min-height:394px}
+#dash-root .psr-plot{width:100%;min-height:466px}
 #dash-root .psr-plot svg{display:block;touch-action:pan-y}
 #dash-root .psr-plot text{font-size:12px;fill:var(--color-fg-muted)}
 #dash-root .psr-plot .psr-now{font-size:14px;font-weight:700;fill:var(--color-fg)}
@@ -103,6 +103,11 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(-
 #dash-root .psr-tick{opacity:.25}
 #dash-root .psr-zero{stroke:var(--color-border-line)}
 #dash-root .psr-plot .psr-title{font-size:13px;font-weight:600;fill:var(--color-fg)}
+#dash-root .psr-bar{fill:color-mix(in oklab,var(--color-bad) 38%,var(--color-panel))}
+#dash-root .psr-bar.last,#dash-root .psr-bar.on{fill:var(--color-bad)}
+#dash-root .psr-plot .psr-num{font-size:12px;fill:var(--color-fg)}
+#dash-root .psr-plot .psr-num.last{font-weight:700}
+#dash-root .psr-plot .psr-mean,#dash-root .psr-plot .psr-num{paint-order:stroke;stroke:var(--color-panel);stroke-width:5px;stroke-linejoin:round}
 #dash-root .psr-biz{padding:10px 14px;border-left:3px solid var(--color-fg-muted);background:color-mix(in oklab,var(--color-fg) 5%,var(--color-panel))}
 #dash-root .psr-biz.poor{border-color:var(--color-warn)}
 #dash-root .psr-biz span{display:block;font-size:13px;color:var(--color-fg-muted)}
