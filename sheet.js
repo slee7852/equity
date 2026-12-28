@@ -100,7 +100,7 @@
       <p class="cap" id="sheet-else"></p>
       <div class="sheet-cards" id="sheet-cards"></div>
       <dl class="sheet-facts" id="sheet-facts"></dl>
-      <div class="sheet-two"><section aria-labelledby="sheet-h-graph"><h3 id="sheet-h-graph">지표별 그래프</h3><div class="sheet-picks" id="sheet-picks" role="group" aria-label="그래프에 넣을 지표"></div><div class="sheet-plot" id="sheet-plot"></div><p class="cap sheet-at" id="sheet-at"></p><p class="cap" id="sheet-psr" hidden></p></section>
+      <div class="sheet-two"><section aria-labelledby="sheet-h-graph"><div class="sheet-graph-head"><h3 id="sheet-h-graph">지표별 그래프</h3><div class="sheet-legend" id="sheet-legend"></div></div><div class="sheet-draw"><div class="sheet-plot" id="sheet-plot"></div><div class="sheet-picks" id="sheet-picks" role="group" aria-label="그래프에 넣을 지표"></div></div><p class="cap sheet-at" id="sheet-at"></p><p class="cap" id="sheet-psr" hidden></p></section>
       <section aria-labelledby="sheet-h-income"><h3 id="sheet-h-income">손익계산서</h3><p class="cap" id="sheet-when"></p><div class="sheet-inbox"><table class="sheet-income" id="sheet-income"></table></div></section></div>
       <details class="sheet-in" id="sheet-in"></details>
       <h3 class="sheet-all">전체 지표</h3><p class="cap" id="sheet-unit"></p>
@@ -135,7 +135,7 @@
 
     /* 위쪽: 주요 지표 칸, 지표별 그래프, 손익계산서. 숫자는 모두 아래 전체 지표 표와 같은 계산(calc)에서 나온다 */
     const PICKS = [['rev', '매출', 'won'], ['gp', '매출총이익', 'won'], ['opinc', '영업이익', 'won'], ['ni', '순이익', 'won'], ['fcf', '잉여현금흐름', 'won'], ['rev_g', '매출 성장률', 'pct'], ['gp_m', '매출총이익률', 'pct'], ['opinc_m', '영업이익률', 'pct'], ['ni_m', '순이익률', 'pct'], ['psr', 'PSR', 'line'], ['price', '주가', 'line']];
-    const picked = new Set(['rev', 'opinc', 'psr']), cash = () => coin(now.currency).replace(/^(미국|대한민국) /, '');
+    const picked = new Set(['opinc', 'price']), cash = () => coin(now.currency).replace(/^(미국|대한민국) /, '');
     // 금액의 단위는 가장 큰 값에 맞춰 하나로 고른다
     const scale = (values, big = true) => { const m = Math.max(...values.filter(has).map(Math.abs), 0), [by, unit] = big && m >= 1e13 ? [1e12, '조'] : m >= 1e8 ? [1e8, '억'] : [1e4, '만']; return {by, unit, most: m / by}; };
     const num = (v, d = 0) => { const s = Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}); return (v < 0 && /[1-9]/.test(s) ? '-' : '') + s; };
@@ -169,45 +169,66 @@
         return make('tr', {className: kind === 1 ? 'sum' : ''}, make('th', {scope: 'row', textContent: name}), td(put(x)), td(part(x, a), 'soft'), td(put(y)), td(part(y, b), 'soft far'), td(has(x) && has(y) ? put(x - y) : '–', 'far'), td(word, kind === 1 ? tone : ''));
       })));
     };
-    const paintPicks = () => { if ($('picks').children.length) return; $('picks').replaceChildren(...PICKS.map(([k, name]) => { const i = make('input', {type: 'checkbox', value: k, checked: picked.has(k)}); i.onchange = () => { i.checked ? picked.add(k) : picked.delete(k); paint(); }; return make('label', {}, i, name); })); };
+    // 목록은 참고 화면처럼 그래프 옆에 두고 여러 개를 켜고 끈다. 눈금은 왼쪽과 오른쪽 둘뿐이라, 셋째 단위를 고르면 오른쪽 눈금의 지표를 끈다
+    const UNITS = ['won', 'pct', 'psr', 'price'], kindOf = ([k, , how]) => how === 'line' ? k : how, sides = () => UNITS.filter((u) => PICKS.some((r) => picked.has(r[0]) && kindOf(r) === u)); let off = '';
+    const choose = (row, on) => {
+      off = ''; if (!on) picked.delete(row[0]); else { const was = sides(), u = kindOf(row); picked.add(row[0]); if (was.length === 2 && !was.includes(u)) { const out = PICKS.filter((r) => picked.has(r[0]) && kindOf(r) === was[1]); for (const r of out) picked.delete(r[0]); off = `눈금은 두 가지까지라 ${out.map((r) => r[1]).join(', ')}를 껐습니다. `.replace(/([률율름익출])를 껐/, '$1을 껐'); } }
+      for (const i of $('picks').querySelectorAll('input')) i.checked = picked.has(i.value); paint();
+    };
+    const paintPicks = () => { if ($('picks').children.length) return; $('picks').replaceChildren(...PICKS.map((row) => { const [k, name] = row, i = make('input', {type: 'checkbox', value: k, checked: picked.has(k)}), l = make('label', {}, i, make('span', {className: 'key'}), name); l.dataset.k = k; i.onchange = () => choose(row, i.checked); return l; })); };
+    const nice = (v) => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 2.5, 5, 10].find((n) => n * p >= v * .9999) * p; };
 
-    /* 그래프: 고른 지표마다 한 칸씩 쌓고 날짜를 맞춘다. 크기가 다른 지표를 한 눈금에 겹치면 작은 쪽이 납작해지기 때문이다 */
+    /* 그래프: 고른 지표를 한 그래프에 겹친다. 금액끼리, 비율끼리는 같은 눈금을 쓰고, 두 눈금의 0은 같은 높이에 둔다 */
     const draw = (all) => {
-      const plot = $('plot'), W = plot.clientWidth, rows = PICKS.filter(([k]) => picked.has(k)), cols = [...all].reverse(); $('psr').hidden = !(picked.has('psr') && now.trend);
-      if (!rows.length || !cols.length) { $('at').textContent = rows.length ? '그릴 자료가 없습니다.' : '위에서 지표를 하나 이상 골라 주세요.'; return plot.replaceChildren(); }
-      if (!W) return;
+      const plot = $('plot'), W = plot.clientWidth, cols = [...all].reverse(), SRC = {psr: now.trend, price: now.prices}, rows = PICKS.filter(([k]) => picked.has(k)); $('psr').hidden = !(picked.has('psr') && now.trend);
+      const stop = (s) => { $('at').textContent = s; $('legend').replaceChildren(); plot.replaceChildren(); };
+      if (!cols.length) return stop('그릴 자료가 없습니다.'); if (!rows.length) return stop('지표를 하나 이상 골라 주세요.'); if (!W) return;
+      const lines = rows.map((r) => { const [k, name, how] = r, s = SRC[k], p = how === 'line' ? (s?.d ?? []).map((d, i) => ({d, v: s.v[i]})).filter((x) => x.d >= cols[0].date) : cols.filter((c) => has(c[k])).map((c) => ({d: c.date, v: c[k], c})); return {k, name, u: kindOf(r), weekly: how === 'line', p}; });
+      const won = scale(lines.filter((l) => l.u === 'won').flatMap((l) => l.p.map((x) => x.v))), near0 = (v, by) => { const m = Math.abs(v / by); return m >= 100 ? 0 : 1; };
+      const say = (u, v) => u === 'won' ? num(v / won.by, near0(v, won.by)) + won.unit : u === 'pct' ? num(v, 1) + '%' : u === 'psr' ? v.toFixed(v < 1 ? 2 : 1) + '배' : num(v, v < 1000 ? 2 : 0);
+      const key = (k) => { const s = make('span', {className: 'key'}); s.dataset.k = k; return s; };
+      $('legend').replaceChildren(...lines.map((l) => { const z = l.p.at(-1); return make('span', {}, key(l.k), l.name + ' ', make('b', {textContent: z ? say(l.u, z.v) : '자료 없음'}), z && l.weekly ? ' ' + z.d.slice(5).split('-').map(Number).join('/') : ''); }));
+      const drawn = lines.filter((l) => l.p.length); if (!drawn.length) { stop('이 회사는 고른 지표의 자료가 없습니다.'); return; }
+
+      // 눈금: 왼쪽을 먼저 정하고, 오른쪽은 칸 수를 왼쪽에 맞춘다
+      const units = UNITS.filter((u) => drawn.some((l) => l.u === u)), span0 = (u) => { const v = drawn.filter((l) => l.u === u).flatMap((l) => l.p.map((x) => x.v)); if (u === 'psr') v.push(now.trend.lo, now.trend.hi); return [Math.min(...v), Math.max(...v)]; };
+      const axes = {}, [lu, ru] = units, [lo, hi] = span0(lu); let up, down;
+      if (!ru && (lu === 'psr' || lu === 'price')) { const step = nice((hi - lo || hi || 1) / 4), base = Math.floor(lo / step) * step; up = Math.ceil((hi - base) / step - 1e-9) || 1; down = 0; axes[lu] = {step, base}; }
+      else { const step = nice((Math.max(hi, 0) - Math.min(lo, 0) || 1) / 4); up = Math.ceil(Math.max(hi, 0) / step - 1e-9); down = Math.ceil(Math.max(-lo, 0) / step - 1e-9); if (ru) { const r = span0(ru); if (r[0] < 0 && !down) down = 1; if (r[1] > 0 && !up) up = 1; axes[ru] = {step: nice(Math.max(up ? r[1] / up : 0, down ? -r[0] / down : 0) || 1), base: 0}; } axes[lu] = {step, base: 0}; }
+      const tick = (u, v, step) => { const by = u === 'won' ? won.by : 1, d = Math.min(2, Math.max(0, -Math.floor(Math.log10(step / by) + 1e-9) + (/^25/.test(String(step / by).replace(/[.0]/g, '')) && step / by < 10 ? 1 : 0))); return v ? num(v / by, d) + (u === 'won' ? won.unit : u === 'pct' ? '%' : u === 'psr' ? '배' : '') : '0'; };
       const NS = 'http://www.w3.org/2000/svg', el = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (text) e.textContent = text; return e; };
-      const SRC = {psr: now.trend, price: now.prices}, BAR = 102, LINE = 128, NONE = 40, full = ([k, , how]) => how === 'line' ? SRC[k]?.d.at(-1) >= cols[0].date : cols.some((c) => has(c[k])), H = rows.reduce((h, r) => h + (!full(r) ? NONE : r[2] === 'line' ? LINE : BAR), 34), end = [now.prices?.d.at(-1), now.trend?.d.at(-1), cols.at(-1).date].filter(Boolean).sort().at(-1);
-      const L = 24, R = 24, t0 = Date.parse(cols[0].date), t1 = Math.max(Date.parse(end), t0 + 864e5), x = (d) => L + (Date.parse(d) - t0) / (t1 - t0) * (W - L - R), step = Math.min(64, ...cols.slice(1).map((c, i) => x(c.date) - x(cols[i].date))), wide = Math.min(24, Math.max(6, step * .56));
-      const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, width: W, height: H, tabindex: 0, role: 'img', 'aria-label': `${rows.map(([, n]) => n).join(', ')} 그래프. 왼쪽과 오른쪽 화살표로 기간별 값을 봅니다`}), cross = el('line', {class: 'g-cross', y1: 0, y2: H - 34}), bars = [], dots = [], told = []; cross.style.display = 'none'; svg.append(cross);
-      const x1 = (v) => v.toFixed(v < 1 ? 2 : 1); let o = 0;
-      for (const row of rows) {
-        const [k, name, how] = row;
-        const set = el('g', {class: 'g-set', 'data-pick': k}), title = (unit, more = '') => { const t = el('text', {class: 'g-title', x: 0, y: o + 16}, name + ', ' + unit); if (more) t.append(el('tspan', {class: 'g-more', dx: 8}, more)); set.append(t); }; svg.append(set);
-        if (!full(row)) { set.append(el('text', {class: 'g-title', x: 0, y: o + 16}, name)); set.lastChild.append(el('tspan', {class: 'g-more', dx: 8}, '자료 없음')); o += NONE; continue; }
-        if (how === 'line') {
-          const s = SRC[k], from = s.d.findIndex((d) => d >= cols[0].date), unit = k === 'psr' ? '배' : coin(now.unit).replace(/^(미국|대한민국) /, '');
-          const d = s.d.slice(from), v = s.v.slice(from), show1 = (n) => k === 'psr' ? x1(n) + '배' : num(n, n < 1000 ? 2 : 0), top = [...v, ...(k === 'psr' ? [s.hi] : [])], lo = Math.min(...v, ...(k === 'psr' ? [s.lo] : [])), hi = Math.max(...top), y = (n) => o + 118 - (n - lo) / ((hi - lo) || 1) * 84;
-          title(unit, k === 'psr' ? `지금 ${x1(s.now)}, 평소 ${x1(s.lo)}~${x1(s.hi)}, ${s.now < s.lo ? '평소보다 낮음' : s.now > s.hi ? '평소보다 높음' : '평소 범위 안'}` : `지금 ${show1(v.at(-1))}`);
-          if (k === 'psr') set.append(el('rect', {class: 'g-band', x: L, width: W - L - R, y: y(s.hi), height: Math.max(1, y(s.lo) - y(s.hi))}));
-          const dot = el('circle', {class: 'g-dot', r: 4}); dot.style.display = 'none'; dots.push((day0) => { dot.style.display = day0 ? '' : 'none'; if (!day0) return null; let n = 0; d.forEach((z, i) => { if (Math.abs(Date.parse(z) - day0) < Math.abs(Date.parse(d[n]) - day0)) n = i; }); if (Math.abs(Date.parse(d[n]) - day0) > 14 * 864e5) { dot.style.display = 'none'; return null; } dot.setAttribute('cx', x(d[n])); dot.setAttribute('cy', y(v[n])); return `${name} ${show1(v[n])}`; });
-          set.append(el('path', {class: 'g-line', d: v.map((n, i) => (i && Date.parse(d[i]) - Date.parse(d[i - 1]) < 21 * 864e5 ? 'L' : 'M') + x(d[i]).toFixed(1) + ',' + y(n).toFixed(1)).join('')}), el('circle', {class: 'g-dot', r: 4, cx: x(d.at(-1)), cy: y(v.at(-1))}), dot); o += LINE; continue;
-        }
-        const p = cols.filter((c) => has(c[k])), s = how === 'won' ? scale(p.map((c) => c[k])) : {by: 1, unit: '%', most: 100}, digits = how === 'won' && s.most < 100 ? 1 : 0, put = (n) => num(n / s.by, digits); title(how === 'won' ? `${s.unit} ${cash()}` : '%');
-        const v = p.map((c) => c[k]), hi = Math.max(...v, 0), lo = Math.min(...v, 0), y0 = o + 40, y1 = o + (lo < 0 ? 78 : 94), y = (n) => y1 - (n - lo) / ((hi - lo) || 1) * (y1 - y0), size = Math.max(8.4, Math.min(12, 12 * step / (Math.max(...v.map((n) => put(n).length)) * 7.6)));
-        for (const c of p) { const n = c[k], low = n < 0, last = c === cols.at(-1) ? ' last' : '', bar = el('rect', {class: 'g-bar' + last, x: x(c.date) - wide / 2, width: wide, y: Math.min(y(n), y(0)), height: Math.max(1.5, Math.abs(y(n) - y(0)))}); bars.push([bar, c]); set.append(bar, el('text', {class: 'g-num' + last, x: x(c.date), y: low ? y(n) + 13 : y(n) - 5, 'text-anchor': 'middle', style: `font-size:${size.toFixed(1)}px`}, put(n))); }
-        set.append(el('line', {class: 'g-zero', x1: 0, x2: W, y1: y(0), y2: y(0)})); told.push((c) => has(c[k]) ? `${name} ${put(c[k])}${how === 'won' ? s.unit : '%'}` : null); o += BAR;
+      const H = W < 420 ? 270 : 320, T = 22, B = 44, words = (u) => u ? Array.from({length: up + down + 1}, (_, i) => i < down && span0(u)[0] >= 0 ? '' : tick(u, axes[u].base + (i - down) * axes[u].step, axes[u].step)) : [], wide = (u) => Math.max(0, ...words(u).map((s) => [...s].reduce((n, c) => n + (/[가-힣%]/.test(c) ? 12.5 : 7.2), 0))), L = wide(lu) + 10, R = ru ? wide(ru) + 10 : 18, IN = 16;
+      const t0 = Date.parse(cols[0].date), t1 = Math.max(t0 + 864e5, ...drawn.map((l) => Date.parse(l.p.at(-1).d)), Date.parse(cols.at(-1).date)), x = (d) => L + IN + (Date.parse(d) - t0) / (t1 - t0) * (W - L - R - 2 * IN), y = (u, v) => H - B - ((v - axes[u].base) / axes[u].step + down) / (up + down) * (H - T - B), step = Math.min(...cols.slice(1).map((c, i) => x(c.date) - x(cols[i].date)), 64);
+      const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, width: W, height: H, tabindex: 0, role: 'img', 'aria-label': `${rows.map(([, n]) => n).join(', ')} 그래프. 왼쪽과 오른쪽 화살표로 기간별 값을 봅니다`}), zero = axes[lu].base === 0 ? down : -1;
+      for (let i = 0; i <= up + down; i++) { const h = H - B - i / (up + down) * (H - T - B); svg.append(el('line', {class: i === zero ? 'g-zero' : 'g-grid', x1: L, x2: W - R, y1: h, y2: h}), el('text', {class: 'g-tick', x: L - 6, y: h + 4, 'text-anchor': 'end'}, words(lu)[i])); if (ru) svg.append(el('text', {class: 'g-tick right', x: W - R + 6, y: h + 4}, words(ru)[i])); }
+      if (axes.psr) svg.append(el('rect', {class: 'g-band', x: L, width: W - L - R, y: y('psr', now.trend.hi), height: Math.max(1, y('psr', now.trend.lo) - y('psr', now.trend.hi))}));
+      cols.forEach((c, i) => { const year = c.date.slice(0, 4), first = !i || cols[i - 1].date.slice(0, 4) !== year; if (span === 'q') svg.append(el('text', {class: 'g-when', x: x(c.date), y: H - 22, 'text-anchor': 'middle'}, +c.date.slice(5, 7) + (step < 27 ? '' : '월'))); if (first) svg.append(el('text', {class: 'g-year', x: x(c.date), y: H - (span === 'q' ? 5 : 20), 'text-anchor': 'middle'}, year)); });
+      const cross = el('line', {class: 'g-cross', y1: T, y2: H - B}); cross.style.display = 'none'; svg.append(cross);
+      const bars = drawn.filter((l) => !l.weekly), path = (l) => l.p.map((z, i) => { const gap = i && (Date.parse(z.d) - Date.parse(l.p[i - 1].d)) / 864e5; return (i && gap < (l.weekly ? 21 : span === 'q' ? 125 : 400) ? 'L' : 'M') + x(z.d).toFixed(1) + ',' + y(l.u, z.v).toFixed(1); }).join('');
+      // 분기 지표가 하나뿐이면 참고 화면처럼 면을 옅게 칠하고 최근 값과 작년 값을 적는다
+      if (bars.length === 1) { const l = bars[0], d = path(l), floor = y(l.u, 0); if (d.lastIndexOf('M') === 0) svg.append(el('path', {class: 'g-area', 'data-k': l.k, d: `${d}L${x(l.p.at(-1).d)},${floor}L${x(l.p[0].d)},${floor}Z`})); }
+      const spots = []; for (const l of [...drawn].sort((a, b) => b.weekly - a.weekly)) {
+        const set = el('g', {class: 'g-set' + (l.u === 'pct' ? ' rate' : ''), 'data-pick': l.k, 'data-k': l.k}); svg.append(set); set.append(el('path', {class: 'g-line', d: path(l)}));
+        if (l.weekly) set.append(el('circle', {class: 'g-dot', r: 4, cx: x(l.p.at(-1).d), cy: y(l.u, l.p.at(-1).v)})); else for (const z of l.p) { const e = el('circle', {class: 'g-dot', r: z === l.p.at(-1) ? 5 : 3.5, cx: x(z.d), cy: y(l.u, z.v)}); set.append(e); }
+        const hot = el('circle', {class: 'g-dot hot', r: 6}); hot.style.display = 'none'; set.append(hot); spots.push([l, hot]);
       }
-      cols.forEach((c, i) => { const year = c.date.slice(0, 4), first = !i || cols[i - 1].date.slice(0, 4) !== year; if (span === 'q') svg.append(el('text', {class: 'g-when', x: x(c.date), y: H - 18, 'text-anchor': 'middle'}, +c.date.slice(5, 7) + (step < 26 ? '' : '월'))); if (first) svg.append(el('text', {class: 'g-year', x: x(c.date), y: H - (span === 'q' ? 3 : 14), 'text-anchor': 'middle'}, year)); });
-      const hint = told.length ? `막대 하나가 ${span === 'q' ? '한 분기' : '한 해'}이고 진한 막대가 가장 최근입니다. 그래프에 대면 값이 나옵니다.` : '그래프에 대면 날짜별 값이 나옵니다.'; let at = -1;
+      if (bars.length === 1) { const l = bars[0], z = l.p.at(-1), b = before(all, z.c), old = b && has(b[l.k]) ? l.p.find((q) => q.c === b) : null, note = (q, s, c) => {
+        // 글씨는 점의 위아래에서 선과 다른 글씨를 가리지 않는 자리를 찾아 놓는다
+        const w = [...s].reduce((n, ch) => n + (/[가-힣]/.test(ch) ? 13 : 7.5), 0) + 6, mid = Math.min(W - R - w / 2, Math.max(L + w / 2, x(q.d))), top = y(l.u, q.v), clash = (base) => marks.filter(([px, py]) => px > mid - w / 2 && px < mid + w / 2 && py > base - 14 && py < base + 5).length + (base < 14 || base > H - B - 4 ? 99 : 0);
+        const best = [-12, 22, -28, 38, -44, 54].map((d) => [clash(top + d), top + d]).reduce((m, n) => n[0] < m[0] ? n : m); svg.append(el('text', {class: 'g-note ' + c, x: mid, y: best[1], 'text-anchor': 'middle'}, s)); for (let i = 0; i <= 8; i++) marks.push([mid - w / 2 + i * w / 8, best[1] - 5]); };
+        const marks = drawn.flatMap((m) => m.p.flatMap((q, i) => { const p = m.p[i - 1], to = [x(q.d), y(m.u, q.v)]; if (!p) return [to]; const from = [x(p.d), y(m.u, p.v)], n = Math.ceil(Math.abs(to[0] - from[0]) / 4) || 1; return Array.from({length: n}, (_, k) => [from[0] + (to[0] - from[0]) * (k + 1) / n, from[1] + (to[1] - from[1]) * (k + 1) / n]); }));
+        if (old) { svg.append(el('circle', {class: 'g-dot old', 'data-k': l.k, r: 5, cx: x(old.d), cy: y(l.u, old.v)})); note(old, `${span === 'q' ? '작년' : '전년'} ${say(l.u, old.v)}`, 'soft'); } note(z, say(l.u, z.v), 'last'); }
+
+      const hint = off + '오른쪽 목록에서 지표를 여러 개 고를 수 있습니다. 그래프에 대면 값이 나옵니다.'.replace('오른쪽 목록', matchMedia('(max-width:700px)').matches ? '위 목록' : '오른쪽 목록'); let at = -1;
       const mark = (ms) => {
-        cross.style.display = ms ? '' : 'none'; const c = ms && cols.reduce((m, z) => Math.abs(Date.parse(z.date) - ms) < Math.abs(Date.parse(m.date) - ms) ? z : m); at = c ? cols.indexOf(c) : -1; for (const [e, z] of bars) e.classList.toggle('on', z === c);
-        const lines = dots.map((f) => f(ms)).filter(Boolean); if (!ms) return void ($('at').textContent = hint); const p = x(new Date(ms).toISOString()); cross.setAttribute('x1', p); cross.setAttribute('x2', p);
-        const b = told.map((f) => f(c)).filter(Boolean); $('at').textContent = [b.length && `${term(c)} ${b.join(', ')}`, lines.length && `${day(new Date(ms).toISOString().slice(0, 10))} ${lines.join(', ')}`].filter(Boolean).join(' / ') || hint;
+        cross.style.display = ms ? '' : 'none'; if (!ms) { at = -1; for (const [, e] of spots) e.style.display = 'none'; return void ($('at').textContent = hint); }
+        const c = cols.reduce((m, z) => Math.abs(Date.parse(z.date) - ms) < Math.abs(Date.parse(m.date) - ms) ? z : m), by = [], wk = []; at = cols.indexOf(c);
+        for (const [l, e] of spots) { const z = l.weekly ? l.p.reduce((m, q) => Math.abs(Date.parse(q.d) - ms) < Math.abs(Date.parse(m.d) - ms) ? q : m) : l.p.find((q) => q.c === c), ok = z && (!l.weekly || Math.abs(Date.parse(z.d) - ms) < 14 * 864e5); e.style.display = ok ? '' : 'none'; if (ok) { e.setAttribute('cx', x(z.d)); e.setAttribute('cy', y(l.u, z.v)); (l.weekly ? wk : by).push(`${l.name} ${say(l.u, z.v)}`); } }
+        const p = x(new Date(ms).toISOString()); cross.setAttribute('x1', p); cross.setAttribute('x2', p); $('at').textContent = [by.length && `${term(c)} ${by.join(', ')}`, wk.length && `${day(new Date(ms).toISOString().slice(0, 10))} ${wk.join(', ')}`].filter(Boolean).join(' / ') || '이 날짜에는 자료가 없습니다.';
       };
-      svg.onpointermove = svg.onpointerdown = (e) => mark(Math.min(t1, Math.max(t0, t0 + (e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R) * (t1 - t0)))); svg.onpointerleave = (e) => { if (e.pointerType === 'mouse') mark(0); }; svg.onblur = () => mark(0);
+      svg.onpointermove = svg.onpointerdown = (e) => mark(Math.min(t1, Math.max(t0, t0 + (e.clientX - svg.getBoundingClientRect().left - L - IN) / (W - L - R - 2 * IN) * (t1 - t0)))); svg.onpointerleave = (e) => { if (e.pointerType === 'mouse') mark(0); }; svg.onblur = () => mark(0);
       svg.onkeydown = (e) => { const go = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (go) { e.preventDefault(); mark(Date.parse(cols[at < 0 ? cols.length - 1 : Math.max(0, Math.min(cols.length - 1, at + go))].date)); } };
-      if (now.trend) $('psr').textContent = `그래프의 PSR은 최근 1년 매출로 나눠서, 석 달 매출로 나눈 분기 표의 PSR보다 작습니다. 회색 띠는 ${day(now.trend.d[0])}부터의 평소 범위입니다.${now.trend.v.length < 104 ? ' 자료가 2년이 안 되어 참고만 하세요.' : ''} 매매 신호가 아닙니다. 2013~2026년 S&P 500 시험에서 PSR이 낮을 때 사고 높을 때 파는 방법은 계속 보유보다 낫지 않았습니다.`;
+      if (now.trend) { const t = now.trend, f = (v) => v.toFixed(v < 1 ? 2 : 1); $('psr').textContent = `PSR은 지금 ${f(t.now)}배, 평소 ${f(t.lo)}~${f(t.hi)}배(회색 띠, ${day(t.d[0])}부터)로 ${t.now < t.lo ? '평소보다 낮습니다' : t.now > t.hi ? '평소보다 높습니다' : '평소 범위 안입니다'}. 최근 1년 매출로 나눠서, 석 달 매출로 나눈 분기 표의 PSR보다 작습니다.${t.v.length < 104 ? ' 자료가 2년이 안 되어 참고만 하세요.' : ''} 매매 신호가 아닙니다. 2013~2026년 S&P 500 시험에서 PSR이 낮을 때 사고 높을 때 파는 방법은 계속 보유보다 낫지 않았습니다.`; }
       mark(0); plot.replaceChildren(svg);
     };
     let wide = 0; new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== wide) { wide = w; if (now) paint(); } }).observe($('plot'));
