@@ -134,14 +134,15 @@
     const label = (b) => { b.setAttribute('aria-expanded', String(psrOpen)); b.lastChild.textContent = psrOpen ? '그래프 접기' : '그래프 보기'; };
     // 사업 확인: 사고팔라는 말이 아니라 있는 사실만 적는다. 이익률은 1년 전보다 2%p 넘게 달라졌을 때만 변한 것으로 본다
     const NAME = {op: '영업이익률', ni: '순이익률'}, moved = (gap) => gap < -2 ? '하락' : gap > 2 ? '상승' : '유지';
+    const quarter = (d) => `${+d.slice(0, 4)}년 ${+d.slice(5, 7)}월 분기`;
     const check = (t, pct, up) => {
-      if (![t.grow, t.margin, t.marginOld].every(has)) return {poor: false, biz: ['최근 1년과 그 전해를 견줄 자료가 모자라 판단하지 않습니다.']};
+      if (![t.grow, t.margin, t.marginOld].every(has)) return {poor: false, biz: ['작년과 견줄 자료가 모자라 판단하지 않습니다.']};
       const m = NAME[t.by], red = t.by === 'op' ? '영업적자' : '적자', black = t.by === 'op' ? '영업흑자' : '흑자', gap = t.margin - t.marginOld, g = Math.round(t.grow), less = g < 0, loss = Math.round(t.margin) < 0, was = Math.round(t.marginOld) < 0, fall = !loss && gap < -2;
       const word = loss ? red + (!was ? ' 전환' : gap > 2 ? ' 줄어듦' : gap < -2 ? ' 커짐' : ' 지속') : was ? black + ' 전환' : `${m} ${moved(gap)}`;
       const why = [less && ['매출이 줄고', '매출이 줄어든'], loss ? [, was ? `${red}가 이어지는` : `${red}로 돌아선`] : fall && [, `${m}이 떨어진`]].filter(Boolean), poor = why.length > 0;
       const net = t.net - t.netOld, apart = t.by === 'op' && has(t.net) && has(t.netOld) && moved(net) !== moved(gap) && Math.abs(net - gap) > 3;
       const note = t.by === 'ni' ? '영업이익률을 1년 전과 견줄 자료가 없어 순이익률로 봅니다.' : apart ? `순이익률은 1년 전 ${pct(t.netOld)}, 지금 ${pct(t.net)}로 흐름이 다릅니다. 일회성 손익이나 세금의 영향일 수 있습니다.` : '';
-      return {poor, biz: [make('b', {textContent: `매출 ${less ? '감소' : g ? '증가' : '유지'}, ${word}`}), ` 최근 1년 매출은 그 전해보다 ${up(t.grow)}, ${m}은 1년 전 ${pct(t.marginOld)}, 지금 ${pct(t.margin)}입니다.${poor ? ` ${why.length > 1 ? why[0][0] + ' ' + why[1][1] : why[0][1]} 까닭을 확인하세요.` : ''}`, ...(note ? [make('small', {textContent: note})] : [])]};
+      return {poor, biz: [make('b', {textContent: `매출 ${less ? '감소' : g ? '증가' : '유지'}, ${word}`}), ` ${quarter(t.biz.at(-1).q)} 매출은 작년 같은 분기보다 ${up(t.grow)}, 최근 1년 ${m}은 1년 전 ${pct(t.marginOld)}, 지금 ${pct(t.margin)}입니다.${poor ? ` ${why.length > 1 ? why[0][0] + ' ' + why[1][1] : why[0][1]} 까닭을 확인하세요.` : ''}`, ...(note ? [make('small', {textContent: note})] : [])]};
     };
     const showTrend = () => {
       const row = $('table').querySelector('[data-row=psr]'), b = row.querySelector('button'); $('trend')?.remove(); if (!b) return; label(b); if (!psrOpen) return;
@@ -150,7 +151,7 @@
       const plot = make('div', {className: 'psr-plot'}), at = make('p', {className: 'cap psr-at'}), box = make('div', {className: 'psr-box'},
         make('p', {className: 'psr-say'}, make('b', {textContent: state}), ` 지금 ${x1(t.now)}배, 평소 범위 ${x1(t.lo)}~${x1(t.hi)}배. 이 기간의 ${t.rank}%가 지금보다 낮았습니다.`), plot, at,
         make('p', {className: 'psr-biz' + (poor ? ' poor' : '')}, make('span', {textContent: '사업 확인'}), ...biz),
-        make('p', {className: 'cap', textContent: `최근 1년 실적 기준이라 분기 표의 숫자(석 달 기준)와 다릅니다. 평소 범위는 ${day(t.d[0])}부터의 가운데 절반입니다.${t.v.length < 104 ? ' 자료가 2년이 안 되어 참고만 하세요.' : ''}`}),
+        make('p', {className: 'cap', textContent: `PSR과 이익률은 최근 1년 실적 기준이라 분기 표의 숫자(석 달 기준)와 다릅니다. 분기 표의 증가율은 작년이 아니라 바로 앞 분기와 견준 값입니다. 평소 범위는 ${day(t.d[0])}부터의 가운데 절반입니다.${t.v.length < 104 ? ' 자료가 2년이 안 되어 참고만 하세요.' : ''}`}),
         make('p', {className: 'cap', textContent: '매매 신호가 아닙니다. 2013~2026년 S&P 500 시험에서 PSR이 낮을 때 사고 높을 때 파는 방법은 계속 보유보다 낫지 않았습니다.'}));
       const tr = make('tr', {id: 'sheet-trend'}, make('td', {colSpan: row.cells.length}, box)); row.after(tr); drawTrend(plot, at, t, x1, pct, up);
     };
@@ -165,15 +166,16 @@
       svg.append(cross, el('path', {class: 'psr-line', d: t.v.map((v, i) => (i && time[i] - time[i - 1] < 21 * 864e5 ? 'L' : 'M') + x(time[i]).toFixed(1) + ',' + y(v).toFixed(1)).join('')}), dot, el('circle', {class: 'psr-dot', r: 5, cx: x(time.at(-1)), cy: end}), el('text', {class: 'psr-now', x: x(time.at(-1)) + 10, y: end + 5}, '지금 ' + x1(t.now)));
       svg.append(el('text', {class: 'psr-title', x: 0, y: 14}, 'PSR, 배'));
       // 아래 두 칸: 분기마다 막대 하나, 막대마다 숫자 하나. PSR과 날짜를 맞춰 놓는다
-      const MEAN = {g: '최근 1년 매출이 그 전 1년보다 몇 % 늘었는지', op: '매출 100 가운데 본업으로 남긴 이익', ni: '매출 100 가운데 마지막에 남은 순이익'}, bars = [];
+      const MEAN = {g: '그 분기 매출이 작년 같은 분기보다 몇 % 늘었는지', op: '최근 1년 매출 100 가운데 본업으로 남긴 이익', ni: '최근 1년 매출 100 가운데 마지막에 남은 순이익'}, bars = [];
       [['g', '매출 성장률'], ['m', NAME[t.by]]].forEach(([k, name], n) => {
         const o = P + n * SUB, p = t.biz.filter((c) => has(c[k])), set = el('g', {class: 'psr-set'}); svg.append(set);
         set.append(el('text', {class: 'psr-title', x: 0, y: o + 18}, name + ', %'), el('text', {class: 'psr-mean', x: 0, y: o + 36}, MEAN[k === 'g' ? 'g' : t.by])); if (!p.length) return void set.append(el('text', {x: L, y: o + 80}, '자료 없음'));
         const X = (c) => x(Date.parse(c.d)), all = p.map((c) => c[k]), hi = Math.max(...all, 0), lo = Math.min(...all, 0), y0 = o + 60, y1 = o + (lo < 0 ? 104 : 116), yy = (v) => y1 - (v - lo) / ((hi - lo) || 1) * (y1 - y0), wide = Math.min(26, Math.max(6, Math.min(...p.slice(1).map((c, i) => X(c) - X(p[i])), 40) * .6));
-        p.forEach((c, i) => { const v = c[k], up0 = Math.round(v) >= 0, last = i === p.length - 1 ? ' last' : '', bar = el('rect', {class: 'psr-bar' + last, x: X(c) - wide / 2, width: wide, y: Math.min(yy(v), yy(0)), height: Math.max(1.5, Math.abs(yy(v) - yy(0)))}); bars.push([bar, c.d]); set.append(bar, el('text', {class: 'psr-num' + last, x: X(c), y: up0 ? yy(Math.max(v, 0)) - 5 : yy(v) + 14, 'text-anchor': 'middle'}, String(Math.round(v) || 0))); });
+        const step = Math.min(40, ...p.slice(1).map((c, i) => X(c) - X(p[i]))), size = Math.max(8.4, Math.min(12, 12 * step / (Math.max(...all.map((v) => String(Math.round(v)).length)) * 8.4)));   // 숫자가 길고 막대가 좁으면 글자를 줄인다
+        p.forEach((c, i) => { const v = c[k], up0 = Math.round(v) >= 0, last = i === p.length - 1 ? ' last' : '', bar = el('rect', {class: 'psr-bar' + last, x: X(c) - wide / 2, width: wide, y: Math.min(yy(v), yy(0)), height: Math.max(1.5, Math.abs(yy(v) - yy(0)))}); bars.push([bar, c.d]); set.append(bar, el('text', {class: 'psr-num' + last, x: X(c), y: up0 ? yy(Math.max(v, 0)) - 5 : yy(v) + 14, 'text-anchor': 'middle', style: `font-size:${size.toFixed(1)}px`}, String(Math.round(v) || 0))); });
         set.append(el('line', {class: 'psr-zero', x1: L, x2: W - R + wide / 2, y1: yy(0), y2: yy(0)}));
       });
-      const then = (d) => t.biz.findLast((c) => c.d <= d), told = (d) => { const c = then(d), w = c ? [has(c.g) && `매출 성장률 ${up(c.g)}`, has(c.m) && `${NAME[t.by]} ${pct(c.m)}`].filter(Boolean) : []; return w.length ? `, ${+c.q.slice(0, 4)}년 ${+c.q.slice(5, 7)}월까지 1년: ${w.join(', ')}` : ''; };
+      const then = (d) => t.biz.findLast((c) => c.d <= d), told = (d) => { const c = then(d), w = c ? [has(c.g) && `매출 성장률 ${up(c.g)}`, has(c.m) && `최근 1년 ${NAME[t.by]} ${pct(c.m)}`].filter(Boolean) : []; return w.length ? `, ${quarter(c.q)} ${w.join(', ')}` : ''; };
       let i = -1; const hint = '회색 띠가 평소 범위입니다. 막대는 분기마다 하나이고 맨 오른쪽이 최근입니다. 대면 날짜별 값이 나옵니다.', mark = (n) => { i = n; const on = n >= 0; for (const e of [cross, dot]) e.style.display = on ? '' : 'none'; const c = on && then(t.d[n]); for (const [e, d] of bars) e.classList.toggle('on', !!c && c.d === d); at.textContent = on ? `${day(t.d[n])} PSR ${x1(t.v[n])}배${told(t.d[n])}` : hint; if (on) { const p = x(time[n]); cross.setAttribute('x1', p); cross.setAttribute('x2', p); dot.setAttribute('cx', p); dot.setAttribute('cy', y(t.v[n])); } };
       const near = (e) => { const ms = time[0] + (e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R) * (time.at(-1) - time[0]); let n = 0; time.forEach((m, k) => { if (Math.abs(m - ms) < Math.abs(time[n] - ms)) n = k; }); mark(n); };
       svg.onpointermove = svg.onpointerdown = near; svg.onpointerleave = (e) => { if (e.pointerType === 'mouse') mark(-1); }; svg.onblur = () => mark(-1);
