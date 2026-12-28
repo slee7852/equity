@@ -39,8 +39,8 @@ const past = async (symbol) => {
 };
 const closeOn = ({days: d, close: p}, date) => { let i = d.length - 1; while (i >= 0 && (d[i] > date || p[i] == null)) i--; return i >= 0 && days(d[i], date) <= 10 ? p[i] : null; };
 const kind = async (symbol) => (await json(HOST + 'v1/finance/search?' + new URLSearchParams({q: symbol, quotesCount: 3, newsCount: 0}))).quotes.find((x) => x.symbol === symbol)?.sector;
-// 한국 회사의 지난 분기는 회원만 읽는 자료에 있다. 물어본 사람의 로그인 표로 꺼낸다
-const korean = async (symbol, Authorization) => (await json(SITE.url + '/rest/v1/datasets?' + new URLSearchParams({select: 'rows', id: 'eq.book_' + symbol}), {apikey: SITE.key, Authorization}))[0]?.rows ?? null;
+// 지난 분기는 매주 쌓는 자료에 있고 회원만 읽는다. 물어본 사람의 로그인 표로 꺼낸다
+const stored = async (symbol, Authorization) => (await json(SITE.url + '/rest/v1/datasets?' + new URLSearchParams({select: 'rows', id: 'eq.book_' + symbol}), {apikey: SITE.key, Authorization}))[0]?.rows ?? null;
 const books = async (symbol) => read(await json(ask(symbol)).catch(() => json(ask(symbol, 'query2'))));
 
 export const onRequestGet = async ({request, env}) => {
@@ -48,7 +48,8 @@ export const onRequestGet = async ({request, env}) => {
   if (!/^[A-Z0-9][A-Z0-9.-]{0,14}$/.test(symbol)) return new Response(null, {status: 400});
   const soft = (p) => p.catch((e) => { console.error(symbol, e.message); });
   try {
-    const file = new URL(`/books/${symbol}.json`, request.url), book = /\.K[SQ]$/.test(symbol) ? korean(symbol, request.headers.get('Authorization') ?? '') : (env?.ASSETS ? env.ASSETS.fetch(file) : fetch(file)).then((r) => r.ok && r.headers.get('Content-Type')?.includes('json') ? r.json() : null);
+    // 쌓아 둔 자료가 없거나 받지 못하면 2026년 12월에 만들어 둔 파일을 쓴다
+    const file = new URL(`/books/${symbol}.json`, request.url), book = soft(stored(symbol, request.headers.get('Authorization') ?? '')).then((x) => x ?? (env?.ASSETS ? env.ASSETS.fetch(file) : fetch(file)).then((r) => r.ok && r.headers.get('Content-Type')?.includes('json') ? r.json() : null));
     const [b, now = {}, sector = null, held = {}, chart, sec] = await Promise.all([books(symbol), soft(quote(symbol)), soft(kind(symbol)), soft(owners(symbol)), soft(past(symbol)), soft(book)]);
     if (!b) return new Response(null, {status: 404});
     // 야후가 시가총액이나 PER을 안 주면 재무제표로 셈한다. 통화가 다른 해외 상장 주식과 적자 회사는 비워 둔다
