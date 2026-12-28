@@ -250,7 +250,8 @@
       if (!now.quarters) notes.push('분기 손익을 발표하지 않는 회사라 연간 숫자를 먼저 보여 줍니다.');
       if (now.unit && now.unit !== now.currency) notes.push(`주가는 ${price}, 재무제표는 ${money} 기준입니다.`);
       notes.push(span === 'q' ? '분기 숫자는 석 달치입니다. 증가율은 1년 전 같은 분기와 견준 값입니다. C/A, ROTC, ROIC, PSR도 석 달치 이익과 매출로 계산하므로, 연간 값과 비교할 때는 연간 표를 보세요.' : (now.ttm ? 'TTM은 최근 네 분기를 더한 값입니다. ' : '') + '증가율은 오른쪽 칸과 견준 값입니다.', '장부가치는 가장 오래된 열의 보통주 자본에서 시작하고 배당과 자사주 매입을 빼지 않습니다. 그래서 실제 자본보다 클 수 있습니다. 야후에 없는 숫자는 –로 둡니다.');
-      if (quarter) notes.push(cols.length > 5 ? '야후는 최근 다섯 분기만 줍니다. 그 앞은 미국 증권거래위원회(SEC) 공시로 채웠고, 야후와 뜻이 같다고 확인된 항목만 넣어 빈칸이 있을 수 있습니다.' : '이 회사는 미국 증권거래위원회(SEC)에 분기 재무제표를 내지 않거나 자료가 없어, 야후가 주는 최근 분기만 보여 줍니다.');
+      if (quarter) notes.push(cols.length > 5 ? '야후는 최근 다섯 분기만 줍니다. 그 앞은 ' + (now.currency === 'KRW' ? '금융감독원 전자공시(DART)' : '미국 증권거래위원회(SEC) 공시') + '로 채웠고, 야후와 뜻이 같다고 확인된 항목만 넣어 빈칸이 있을 수 있습니다.' : '이 회사는 ' + (now.currency === 'KRW' ? '전자공시(DART)에서 받은 분기 자료가' : '미국 증권거래위원회(SEC)에 분기 재무제표를 내지 않거나 자료가') + ' 없어, 야후가 주는 최근 분기만 보여 줍니다.');
+      const lent = cols.filter((c) => c.shAt); if (lent.length) notes.push(`${lent.map((c) => c.date.slice(0, 7).replace('-0', '.').replace('-', '.')).join(', ')} 시가총액과 PSR은 가까운 보고서의 주식 수로 셈했습니다. 그때의 보고서에 주식 수가 없거나, 야후가 우선주를 빼고 주는 때입니다.`);
       if (!now.trend) notes.push('그래프의 PSR은 주가와 재무제표의 통화가 같고, 최근 네 분기 매출을 한 해 넘게 이어서 낼 수 있는 회사만 나옵니다.');
       $('notes').replaceChildren(...notes.map((s) => make('p', {className: 'cap', textContent: s})));
     };

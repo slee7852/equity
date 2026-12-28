@@ -1,6 +1,6 @@
 // 종목 하나의 재무 자료: 야후 파이낸스의 분기, 연간, 최근 1년 숫자와 지금 주가
 import {ask, days, get, json, read} from '../yahoo.js';
-import {older} from '../older.js';
+import {even} from '../shares.js'; import {older} from '../older.js';
 import {report, trades} from '../insider.js';
 import {trend, weekly} from '../trend.js';
 import {SITE} from '../site.js';
@@ -59,6 +59,7 @@ export const onRequestGet = async ({request, env}) => {
     if (sec && b.currency === (sec.kr ? 'KRW' : 'USD')) b.q = older(b.q, sec, chart?.splits);
     // 분기 자료에 주식 수가 없어도 같은 날 끝난 연간 자료에 있으면 그 값을 쓴다
     for (const c of b.q) c.sh ??= b.y.find((x) => x.date === c.date)?.sh ?? null;
+    if (sec?.kr) even([b.ttm, ...b.q, ...b.y].filter((c) => c?.date), sec, chart?.splits);
     if (own && chart) for (const c of [...b.q, ...b.y]) { const p = closeOn(chart, c.date), n = c.sh ?? null; c.cap = p && n ? p * n : null; }
     if (b.ttm) b.ttm.cap = own ? cap : null;                        // 주가와 재무제표의 통화가 다르면 나눌 수 없다
     const line = own ? trend(b.q, chart) : null;
