@@ -108,6 +108,7 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(-
 #dash-root .psr-plot .psr-num{font-size:12px;fill:var(--color-fg)}
 #dash-root .psr-plot .psr-num.last{font-weight:700}
 #dash-root .psr-plot .psr-mean,#dash-root .psr-plot .psr-num{paint-order:stroke;stroke:var(--color-panel);stroke-width:5px;stroke-linejoin:round}
+#dash-root .psr-box .cap,#dash-root .psr-biz{max-width:none}
 #dash-root .psr-biz{padding:10px 14px;border-left:3px solid var(--color-fg-muted);background:color-mix(in oklab,var(--color-fg) 5%,var(--color-panel))}
 #dash-root .psr-biz.poor{border-color:var(--color-warn)}
 #dash-root .psr-biz span{display:block;font-size:13px;color:var(--color-fg-muted)}
