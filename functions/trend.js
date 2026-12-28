@@ -15,5 +15,7 @@ export const trend = (q, chart) => {
   if (v.length < WEEKS || d.at(-1) !== chart.days[last]) return null;
   const line = [...v].sort((a, b) => a - b), at = (f) => line[Math.round(f * (line.length - 1))], now = v.at(-1);
   const rev = [0, 4, 8].map((i) => sum(i, 'rev')), ni = [0, 4].map((i) => sum(i, 'ni')), up = (a, b) => has(a) && b > 0 ? (a / b - 1) * 100 : null;
-  return {d, v, now, lo: at(.25), hi: at(.75), rank: Math.round(line.filter((x) => x < now).length / line.length * 100), grow: up(rev[0], rev[1]), growOld: up(rev[1], rev[2]), margin: part(ni[0], rev[0]), marginOld: part(ni[1], rev[1])};
+  // 분기마다 최근 1년의 매출 성장률과 순이익률. 그 숫자가 알려진 날에 놓아 PSR과 날짜를 맞춘다
+  const biz = q.map((c, i) => { const known = new Date(Date.parse(c.date) + LATE * 864e5).toISOString().slice(0, 10), r = sum(i, 'rev'); return {d: known > d.at(-1) ? d.at(-1) : known, q: c.date, g: up(r, sum(i + 4, 'rev')), m: part(sum(i, 'ni'), r)}; }).filter((x) => x.d >= d[0] && (has(x.g) || has(x.m))).reverse();
+  return {biz, d, v, now, lo: at(.25), hi: at(.75), rank: Math.round(line.filter((x) => x < now).length / line.length * 100), grow: up(rev[0], rev[1]), growOld: up(rev[1], rev[2]), margin: part(ni[0], rev[0]), marginOld: part(ni[1], rev[1])};
 };

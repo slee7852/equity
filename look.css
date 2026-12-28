@@ -92,7 +92,7 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(-
 #dash-root .sheet-table #sheet-trend>td{background:var(--color-panel)}
 #dash-root .psr-box{position:sticky;left:0;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;width:100cqi;padding:14px 0 18px;word-break:keep-all}
 #dash-root .psr-say b{margin-right:6px;font-size:17px;font-weight:700}
-#dash-root .psr-plot{width:100%;min-height:210px}
+#dash-root .psr-plot{width:100%;min-height:394px}
 #dash-root .psr-plot svg{display:block;touch-action:pan-y}
 #dash-root .psr-plot text{font-size:12px;fill:var(--color-fg-muted)}
 #dash-root .psr-plot .psr-now{font-size:14px;font-weight:700;fill:var(--color-fg)}
@@ -100,8 +100,11 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(-
 #dash-root .psr-line{fill:none;stroke:var(--color-bad);stroke-width:2;stroke-linejoin:round}
 #dash-root .psr-dot{fill:var(--color-bad);stroke:var(--color-panel);stroke-width:2}
 #dash-root .psr-tick,#dash-root .psr-cross{stroke:var(--color-fg-muted)}
-#dash-root .psr-why{display:flex;flex-wrap:wrap;gap:6px 36px}
-#dash-root .psr-why dt{font-size:13px;color:var(--color-fg-muted)}
-#dash-root .psr-why dd{font:600 19px/1.35 var(--font-anthropic-serif);font-variant-numeric:tabular-nums}
-#dash-root .psr-why small{display:inline;font:400 13px var(--font-anthropic-sans)}
+#dash-root .psr-tick{opacity:.25}
+#dash-root .psr-zero{stroke:var(--color-border-line)}
+#dash-root .psr-plot .psr-title{font-size:13px;font-weight:600;fill:var(--color-fg)}
+#dash-root .psr-biz{padding:10px 14px;border-left:3px solid var(--color-fg-muted);background:color-mix(in oklab,var(--color-fg) 5%,var(--color-panel))}
+#dash-root .psr-biz.poor{border-color:var(--color-warn)}
+#dash-root .psr-biz span{display:block;font-size:13px;color:var(--color-fg-muted)}
+#dash-root .psr-biz b{margin-right:6px;font-weight:700}
 @media (max-width:700px){#dash-root .psr-open{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;min-height:44px;margin-left:-6px;padding:4px 7px}#dash-root .psr-open span{font-size:12px}}
